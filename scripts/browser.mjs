@@ -58,6 +58,11 @@ try {
   );
   for (let l = 1; l <= 5; l++) {
     for (let n = 0; n < 3; n++) {
+      await page
+        .locator("section > small")
+        .filter({ hasText: "Lv." + l })
+        .filter({ hasText: n + 1 + "・3" })
+        .waitFor();
       const [, z, j, k] = data.scenes[0][3][n];
       if (l === 1) await click(z);
       if (l === 2) {
@@ -71,7 +76,11 @@ try {
             : data.cards.find((c) => c.id === "S0" + n + (l === 5 ? "b" : "v"))
                 .ja;
         if (l === 3) {
-          const p = await page.locator("p[lang=ja]").innerText();
+          await page.locator("form input").waitFor();
+          const p = await page
+            .locator("p[lang=ja]")
+            .filter({ hasText: "＿＿" })
+            .innerText();
           text = j.split(" ").find(
             (x, i) =>
               j
