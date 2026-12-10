@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,15 +11,23 @@ const server = process.env.SITE
       preview: { port: 4291, strictPort: true, host: "127.0.0.1" },
     });
 const url = process.env.SITE || "http://127.0.0.1:4291/JPN/";
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({
+  channel: "chrome",
+  headless: true,
+  args: [
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+  ],
+});
 try {
-  const page = await browser.newPage(),
+  const page = await (await browser.newContext()).newPage(),
     errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
     console.error(e);
   });
-  page.setDefaultTimeout(15000);page.on("requestfailed",r=>console.error(r.url(),r.failure()));
+  page.setDefaultTimeout(15000);
+  page.on("requestfailed", (r) => console.error(r.url(), r.failure()));
   const click = (t) => page.getByText(t, { exact: true }).first().click();
   page.on("console", (m) => console.log(m.type(), m.text().slice(0, 160)));
   await page.goto(url);
@@ -31,6 +40,12 @@ try {
   await page.context().setOffline(true);
   await page.reload();
   await page.locator(".hero a").click();
+  await click("錄下跟讀");
+  await page.getByText("停止錄音").waitFor();
+  await page.waitForTimeout(800);
+  await click("停止錄音");
+  await page.locator('svg[aria-label="我的錄音音量與估計音高"]').waitFor();
+  await page.locator('svg[aria-label="合成示範音量與估計音高"]').waitFor();
   await click("▶ 聽日語");
   assert(
     await page.evaluate(async () => {
@@ -100,6 +115,27 @@ try {
       t,
     );
   }
+  for (const t of ["今日", "句庫", "劇場", "工坊", "複習", "設定"]) {
+    await click(t);
+    await page.waitForFunction(
+      (t) => document.querySelector("nav [aria-current]")?.textContent === t,
+      t,
+    );
+    const report = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    for (const v of report.violations) {
+      console.log(t, v.id, v.impact, v.nodes[0].target);
+      if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+    }
+  }
+  await click("工坊");
+  await click("日語教練");
+  await page.getByLabel("第一次作答").fill("もう一度お願いします");
+  await click("對照本機示範");
+  await click("遮住示範，閉卷重述");
+  await click("完成一次");
+  await page.getByText(/閉卷重述.*1 \/ 20/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS",
@@ -107,7 +143,10 @@ try {
     "offline audio, five levels, transfer, export/import, mobile navigation",
   );
 } finally {
-  await browser.close();
+  await Promise.race([
+    browser.close(),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
+  server?.httpServer.closeAllConnections();
   await server?.close();
 }
-

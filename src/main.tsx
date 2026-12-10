@@ -367,7 +367,7 @@ function App({ initialState }: { initialState: State }) {
                   <h3 lang="ja">{by[id].ja}</h3>
                   {by[id].zh}
                 </details>
-                <Mic />
+                <Mic id={id} />
               </section>
             ))}
             {p.notes.map((n) => (
@@ -523,7 +523,11 @@ function App({ initialState }: { initialState: State }) {
                 return (
                   <div className="bar" key={d}>
                     {d.slice(5)}
-                    <progress value={count} max={Math.max(1, keys.length)} />
+                    <progress
+                      aria-label={d + " 預估複習張數"}
+                      value={count}
+                      max={Math.max(1, keys.length)}
+                    />
                     {count} 張
                   </div>
                 );

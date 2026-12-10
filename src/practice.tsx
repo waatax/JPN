@@ -1,3 +1,4 @@
+import { Compare, LocalSpeech } from "./voice";
 import { useEffect, useRef, useState } from "react";
 import data from "./data.json";
 import { norm } from "./engine";
@@ -38,7 +39,7 @@ export function Sound({ id }: { id: string }) {
     </span>
   );
 }
-export function Mic() {
+export function Mic({ id }: { id?: string }) {
   const r = useRef<MediaRecorder | null>(null),
     url = useRef(""),
     alive = useRef(true);
@@ -92,6 +93,8 @@ export function Mic() {
         {mode || "錄下跟讀"}
       </button>
       {src && <audio controls src={src} />}
+      <LocalSpeech />
+      {src && id && <Compare key={src + id} id={id} src={src} />}
       <small>限 60 秒，僅在本機回聽，換題即清除</small>
     </div>
   );
@@ -153,7 +156,7 @@ export function Drill({
           onChange={(e) => type(e.target.value)}
         />
       )}
-      <Mic />
+      <Mic id={id} />
       {!open ? (
         <button className="primary" onClick={() => set(true)}>
           看答案並自評
@@ -276,7 +279,11 @@ export function Quest({
         <small>
           {title}　/　Lv.{level} {levels[level - 1]}　/　{step + 1}・3
         </small>
-        <progress value={step + Number(result === "完成")} max="3" />
+        <progress
+          aria-label="本級進度"
+          value={step + Number(result === "完成")}
+          max="3"
+        />
         <h2>
           {level === 1
             ? "聽聽這位客人想做什麼"
@@ -350,7 +357,7 @@ export function Quest({
                 </button>
               </form>
             )}
-            <Mic />
+            <Mic id={target} />
             <button
               onClick={() => {
                 hint(true);

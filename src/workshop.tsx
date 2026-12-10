@@ -1,3 +1,4 @@
+import { Reflex, Quick } from "./reflex";
 import { Coach } from "./coach";
 import { useEffect, useState } from "react";
 import data from "./data.json";
@@ -258,6 +259,7 @@ export function Workshop({
             ))}
           </section>
           <Match timer={s.timer} score={score} />
+          <Quick timer={s.timer} />
           <section>
             <h2>9 秒跟讀</h2>
             <p>先聽，再看意思，跟讀一次，最後遮住文字回想。</p>
@@ -269,7 +271,32 @@ export function Workshop({
                 play(x);
               }}
             >
-              抽一個詞
+              隨機抽詞
+            </button>
+            <select
+              aria-label="選擇跟讀詞"
+              value={id}
+              onChange={(e) => {
+                pick(e.target.value);
+                time(9);
+                play(e.target.value);
+              }}
+            >
+              {cards
+                .filter((x) => x.id.startsWith("W"))
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.ja} {s.notes["reflex/" + x.id] ? " · 已練" : ""}
+                  </option>
+                ))}
+            </select>
+            <button
+              onClick={() => {
+                time(9);
+                play(id);
+              }}
+            >
+              練選定的詞
             </button>
             {sec >= 0 && (
               <>
@@ -281,7 +308,10 @@ export function Workshop({
                     : "試著回想意思和讀音"}
                 </p>
                 <Sound id={id} />
-                <Mic />
+                <Mic id={id} key={id} />
+                {s.timer && sec === 0 && (
+                  <Reflex key={id} id={id} s={s} save={save} />
+                )}
                 <button onClick={() => start(["P:" + id])}>
                   檢查回想並安排複習
                 </button>
