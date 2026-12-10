@@ -1,0 +1,36 @@
+{
+  "name": "jpn",
+  "version": "0.1.0-beta.1",
+  "description": "JPN 東京日語散步",
+  "scripts": {
+    "test": "node scripts/content.mjs && node --test scripts/test.mjs",
+    "dev": "node scripts/content.mjs && vite",
+    "build": "node scripts/content.mjs && tsc && vite build --base=/JPN/ && node scripts/cache.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/waatax/JPN.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/waatax/JPN/issues"
+  },
+  "homepage": "https://waatax.github.io/JPN/",
+  "dependencies": {
+    "dompurify": "^3.5.1",
+    "idb-keyval": "^6.3.0",
+    "marked": "^18.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ts-fsrs": "^6.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true
+}

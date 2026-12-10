@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 380">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a6d0cf"/><stop offset="1" stop-color="#ffe3b6"/></linearGradient>
+<pattern id="wood" width="14" height="10" patternUnits="userSpaceOnUse"><rect width="14" height="10" fill="#985232"/><path d="M1 0v10" stroke="#693e2c" stroke-width="2"/></pattern>
+<pattern id="tile" width="34" height="16" patternUnits="userSpaceOnUse"><rect width="34" height="16" fill="#f0ce97"/><path d="M0 0h34M0 8h34M9 0v8m16 0v8" stroke="#d6a575"/></pattern>
+<pattern id="awning" width="62" height="100" patternUnits="userSpaceOnUse" patternTransform="skewX(-26)"><rect width="62" height="100" fill="#f7dbab"/><rect width="31" height="100" fill="#c84d33"/></pattern>
+<g id="tree"><path d="M0 0l4-89 3 90" fill="#463d2b"/><g fill="#285749"><circle cy="-88" r="29"/><circle cx="-16" cy="-59" r="21"/><circle cx="15" cy="-65" r="23"/></g><path d="M-23-93q0-34 31-25l-8 12 13-3-10 15-17 3-9 13" fill="#77935c"/></g>
+<g id="lamp"><path d="M0 0v36" stroke="#393633" stroke-width="3"/><circle cy="48" r="9" fill="#fff0a4"/><path d="M-22 46q22-38 44 0" fill="#b64d2f"/></g>
+<filter id="grain"><feTurbulence baseFrequency=".54" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0h740v380H0z"/><circle cx="214" cy="86" r="47" fill="#ee7450"/>
+<path fill="#fff1cf" d="M10 100h160l-38-6-9-10-28-2-12 9-40 2zm215-45h153l-45-6-22-8-31 9z"/>
+<path fill="#628b96" d="M0 251l165-116 24-2 152 114z"/><path fill="#fff4d6" d="M110 174l55-39 24-2 58 44-37-13 6 12-34-21-16 18-4-12-24 15 8-15z"/>
+<path fill="#658885" d="M0 252l82-49 62 22 66-32 83 35v90H0z"/>
+<path fill="#f0d29f" d="M0 243h85v58h17v-70h39v53h30v-75h57v121H0"/><path fill="#42636a" d="M0 241h90v7H0m102-19h42v8h-42m72-18h48v16h-48m-68 10h30v13h-30M24 263h53v21H24"/>
+<path fill="#d1b998" d="M0 314l740-48v114H0"/><path fill="#fbe1b0" d="M44 380l139-76 69-5L98 380m108 0l242-52 265 2-244 50"/>
+<g stroke="#374b47" fill="none"><path stroke-width="6" d="M244 50v253m-23-218h50m-49 16h44"/><path d="M0 32q148 85 244 53L390 0M0 51q145 86 244 50L466 0M0 117q170 32 244-16l70-64"/></g>
+<use href="#tree" transform="translate(164 310) scale(.62)"/><use href="#tree" transform="translate(215 309) scale(.85)"/>
+<path fill="#523a30" d="M313 0h427v339H313z"/><path fill="url(#tile)" d="M322 0h418v323H322z"/>
+<path fill="url(#wood)" d="M349 0h391v106H349z"/><path fill="#223e3e" d="M364 0h362v65H364z"/>
+<path stroke="#bc8554" stroke-width="7" d="M405 0v65m45 0V0m48 0v65m45 0V0m45 0v65m45 0V0m45 0v65M364 42h362"/>
+<path fill="#293e3a" d="M298 77h442v17H298zM336 147h404v191H336z"/>
+<path fill="#e4a755" d="M363 172h115v153H363zm144 0h215v115H507z"/><path fill="#ffdb84" d="M370 180h101v77H370zm144 0h199v77H514z"/>
+<use href="#lamp" x="564" y="169"/><use href="#lamp" x="671" y="169"/>
+<path stroke="#533928" stroke-width="8" d="M421 166v160m-60-62h115m138-90v115m-108-25h214"/><path fill="url(#wood)" d="M359 272h120v56H359zm144 20h224v43H503z"/>
+<path fill="#1d3937" d="M497 281h238v12H497zM303 330h437v12H303z"/>
+<path fill="url(#awning)" d="M326 91h414v70H291z"/><path fill="#953d2b" d="M291 161h449v10H291z"/>
+<path fill="#244543" stroke="#d9ac73" stroke-width="4" d="M460 67h214v64H460z"/><text x="567" y="108" fill="#fff3ce" text-anchor="middle" font-family="serif" font-weight="bold" font-size="27" letter-spacing="6">喫茶 春</text>
+<path fill="#f9dfaa" stroke="#363f36" stroke-width="5" d="M276 24h52v123h-52z"/><text x="302" y="58" text-anchor="middle" fill="#813724" font-size="27" font-family="serif"><tspan>珈</tspan><tspan x="302" dy="32">琲</tspan></text><path fill="#9a422d" d="M289 108h23q-1 20-12 20t-11-20m24 2q15 1-1 11v-4q7-4 1-4z"/>
+<use href="#tree" transform="translate(321 338) scale(.96)"/><path fill="#a54628" d="M299 308h44l-6 38h-32z"/>
+<use href="#tree" transform="translate(725 340) scale(1.43)"/><path fill="#ab5730" d="M697 308h58v44h-50z"/>
+<path fill="#263e39" stroke="#b27a46" stroke-width="6" d="M495 274h55l14 83h-78z"/><text x="523" y="302" fill="#fff2c8" text-anchor="middle" font-size="13" font-family="serif">COFFEE</text><path stroke="#f4d5a6" d="M508 315h31m-30 8h29m-27 8h19"/>
+<g stroke="#273e3b" fill="none" stroke-width="4"><circle cx="601" cy="338" r="24"/><circle cx="679" cy="338" r="24"/><path d="M601 338l24-34 17 34h-41m41 0l23-35h-40m54 35l-19-55h12m-47 21l-5-12m-9 0h19"/></g>
+<path fill="#233e3b" d="M665 296h36l-5 17h-25z"/><path filter="url(#grain)" opacity=".085" d="M0 0h740v380H0z"/>
+</svg>
