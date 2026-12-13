@@ -111,7 +111,16 @@ try {
   await click("劇場");
   await page.getByText("✓ Lv.5 朱印挑戰").waitFor();
   await page.setViewportSize({ width: 375, height: 812 });
-  for (const t of ["今日", "句庫", "劇場", "工坊", "複習", "設定"]) {
+  for (const t of [
+    "今日",
+    "句庫",
+    "單字",
+    "劇場",
+    "影片",
+    "工坊",
+    "複習",
+    "設定",
+  ]) {
     await click(t);
     await page.waitForFunction(
       (t) => document.querySelector("nav [aria-current]")?.textContent === t,
@@ -124,7 +133,16 @@ try {
       t,
     );
   }
-  for (const t of ["今日", "句庫", "劇場", "工坊", "複習", "設定"]) {
+  for (const t of [
+    "今日",
+    "句庫",
+    "單字",
+    "劇場",
+    "影片",
+    "工坊",
+    "複習",
+    "設定",
+  ]) {
     await click(t);
     await page.waitForFunction(
       (t) => document.querySelector("nav [aria-current]")?.textContent === t,
@@ -138,6 +156,83 @@ try {
       if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
     }
   }
+  await page.context().setOffline(false);
+  await click("影片");
+  assert.equal(await page.locator(".episode").count(), 45);
+  await page.locator(".episode").filter({ hasText: "C06" }).click();
+  await page.getByRole("heading", { name: /咖啡店點餐/ }).waitFor();
+  // 分鏡在標題之後才載入，等第 16 段出現再檢查
+  await page.locator("section.seg").nth(15).waitFor();
+  // 純聽版：每段都有逐字稿；單字 5 個、實用加碼 4 句都能逐句播放
+  assert.equal(
+    await page.getByText("逐字稿（純聽版完整內容）").count(),
+    await page.locator("section.seg").count(),
+  );
+  for (const [name, n] of [
+    ["本集單字", 5],
+    ["實用加碼", 4],
+  ]) {
+    const seg = page.locator("section.seg", { hasText: name }).first();
+    assert.equal(
+      await seg.locator('button[aria-label^="播放："]').count(),
+      n,
+      name,
+    );
+  }
+  await click("▶ 自動播放分鏡");
+  await page.locator("section.seg.on").first().waitFor();
+  await click("■ 停止播放");
+  assert(
+    await page.evaluate(async () => {
+      let a = new Audio("./audio/VC06-0.mp3");
+      return await new Promise((r) => {
+        a.onloadedmetadata = () => r(a.duration > 0);
+        a.onerror = () => r(false);
+      });
+    }),
+  );
+  const ep = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  for (const v of ep.violations) {
+    console.log("影片 C06", v.id, v.impact, v.nodes[0].target);
+    if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+  }
+  // 單字閃卡：8 組 × 50 字，日中跟讀、整組 MP3、加入複習
+  await click("單字");
+  await page.getByRole("heading", { name: "單字閃卡" }).waitFor();
+  assert.equal(await page.locator(".word-grid .word").count(), 50);
+  await click("▶ 日中跟讀");
+  await page.locator(".flash-steps li.on").waitFor();
+  await click("■ 停止");
+  assert.equal(await page.locator(".flash-steps li").count(), 8);
+  assert(
+    await page.evaluate(async () => {
+      const ok = (f) =>
+        new Promise((r) => {
+          const a = new Audio(f);
+          a.onloadedmetadata = () => r(a.duration > 0);
+          a.onerror = () => r(false);
+        });
+      return (
+        (await ok("./audio/T001.mp3")) &&
+        (await ok("./audio/T001-zh.mp3")) &&
+        (await ok("./words/T-01.mp3"))
+      );
+    }),
+  );
+  await click("6. 交通與地點");
+  await page.locator(".flash-ja", { hasText: "駅" }).waitFor();
+  await click("練 10 個新字");
+  await page.waitForFunction(() => location.hash === "#drill");
+  const wp = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  for (const v of wp.violations) {
+    console.log("單字練習", v.id, v.impact, v.nodes[0].target);
+    if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+  }
+  await page.context().setOffline(true);
   await click("工坊");
   await click("日語教練");
   await page.getByLabel("第一次作答").fill("もう一度お願いします");
@@ -149,7 +244,7 @@ try {
   console.log(
     "PASS",
     url,
-    "offline audio, five levels, transfer, export/import, mobile navigation",
+    "offline audio, five levels, transfer, export/import, mobile navigation, video storyboard, vocabulary flashcards",
   );
 } finally {
   await Promise.race([

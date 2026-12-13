@@ -1,11 +1,14 @@
 {
   "name": "jpn",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "description": "JPN 東京日語散步",
   "scripts": {
     "test": "node scripts/content.mjs && node --test scripts/test.mjs",
     "dev": "node scripts/content.mjs && vite",
-    "build": "node scripts/content.mjs && tsc && vite build --base=/JPN/ && node scripts/cache.mjs"
+    "build": "node scripts/content.mjs && tsc && vite build --base=/JPN/ && node scripts/cache.mjs",
+    "speech": "node scripts/content.mjs && node scripts/videos/speech.mjs",
+    "render": "node scripts/content.mjs && node scripts/render.mjs",
+    "words": "node scripts/content.mjs && node scripts/words-audio.mjs && node scripts/content.mjs"
   },
   "repository": {
     "type": "git",

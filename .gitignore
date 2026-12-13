@@ -1,4 +1,9 @@
 node_modules/
 dist/
 src/data.json
+src/videos.json
+videos/render/
+videos/audio/
+*.mp4
 *.local
+scripts/.cache/

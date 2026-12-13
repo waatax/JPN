@@ -137,7 +137,53 @@ scenes.forEach(([, title, , lines], i) =>
     add(id + "v", title, a, v);
   }),
 );
+
+// 單字閃卡：每組 50 個；與句庫相同的句子沿用原卡片（含日語音檔）
+import topics from "./words.mjs";
+const plainJa = (s) => s.replace(/[。、？！?!\s]/g, "");
+const known = new Map(cards.map((c) => [plainJa(c.ja), c.id]));
+const times = fs.existsSync("scripts/words-times.json")
+  ? JSON.parse(fs.readFileSync("scripts/words-times.json", "utf8"))
+  : {};
+let wn = 0;
+const wordTopics = topics.map((t, i) => {
+  assert.equal(t.words.length, 50, t.name);
+  const file = "T-" + String(i + 1).padStart(2, "0"),
+    at = times[file]?.at || {};
+  return {
+    file,
+    name: t.name,
+    dur: times[file]?.dur || 0,
+    words: t.words.map(([ja, kana, zh, note = ""]) => {
+      assert(ja && kana && zh, t.name + " " + ja);
+      assert(!/[a-zA-Z]/.test(kana) && !/[一-鿿]/.test(kana), ja);
+      let id = known.get(plainJa(ja));
+      if (!id) {
+        id = "T" + String(++wn).padStart(3, "0");
+        add(
+          id,
+          "單字：" + t.name,
+          ja,
+          zh,
+          [kana !== ja && kana, note].filter(Boolean).join(" · "),
+        );
+        known.set(plainJa(ja), id);
+      }
+      return { id, ja, kana, zh, note, at: at[id] ?? null };
+    }),
+  };
+});
+const allWords = wordTopics.flatMap((t) => t.words.map((w) => w.id));
+assert.equal(new Set(allWords).size, allWords.length, "單字重複");
+fs.writeFileSync("src/words.json", JSON.stringify({ topics: wordTopics }));
+
 fs.writeFileSync(
   "src/data.json",
   JSON.stringify({ cards, core, plays, guide, lessons, scenes }),
 );
+
+import { compile } from "./videos/index.mjs";
+const ids = new Set(cards.map((c) => c.id));
+for (const e of compile())
+  for (const id of e.cards)
+    assert(ids.has(id), e.id + " 連動卡片不存在：" + id);

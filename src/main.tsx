@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { createStore, get, set } from "idb-keyval";
 import { marked } from "marked";
@@ -20,12 +20,19 @@ import {
 } from "./practice";
 import { Workshop } from "./workshop";
 import "./style.css";
+const VideoList = lazy(() =>
+    import("./video").then((m) => ({ default: m.VideoList })),
+  ),
+  Episode = lazy(() => import("./video").then((m) => ({ default: m.Episode }))),
+  Words = lazy(() => import("./words").then((m) => ({ default: m.Words })));
 const db = createStore("jpn-study", "progress"),
   root = createRoot(document.getElementById("root")!);
 const nav = [
   ["home", "今日", "M3 10l9-7 9 7v11h-7v-7h-4v7H3z"],
   ["story", "劇場", "M3 5h18v13H9l-5 4V5m4 5h8m-8 4h5"],
   ["library", "句庫", "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"],
+  ["words", "單字", "M4 4h11l5 5v11H4zM8 10h5m-5 4h8"],
+  ["video", "影片", "M3 5h18v14H3zM10 9v6l5-3z"],
   ["lab", "工坊", "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"],
   ["review", "複習", "M4 10a8 8 0 1 1 1 7M4 4v6h6m2-3v6l3 2"],
   ["settings", "設定", "M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6h4V4zM14 14v6h4v-6z"],
@@ -60,6 +67,7 @@ const groups = [
   "句型骨架",
   "功能詞",
   "核心動詞",
+  ...new Set(cards.filter((x) => x.id[0] === "T").map((x) => x.g)),
   "同形異義",
   "口語縮約",
   "收藏",
@@ -558,6 +566,18 @@ function App({ initialState }: { initialState: State }) {
                 </p>
               ))}
           </>
+        );
+      case "words":
+        return (
+          <Suspense fallback={<p>載入單字閃卡…</p>}>
+            <Words s={s} start={start} />
+          </Suspense>
+        );
+      case "video":
+        return (
+          <Suspense fallback={<p>載入影音課程…</p>}>
+            {a ? <Episode key={a} id={a} start={start} /> : <VideoList />}
+          </Suspense>
         );
       case "lab":
         return <Workshop s={s} save={save} start={start} score={score} />;
