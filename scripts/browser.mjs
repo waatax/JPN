@@ -158,6 +158,8 @@ try {
   }
   await page.context().setOffline(false);
   await click("影片");
+  // 影片頁是延遲載入，等第 45 集出現再計數
+  await page.locator(".episode").nth(44).waitFor();
   assert.equal(await page.locator(".episode").count(), 45);
   await page.locator(".episode").filter({ hasText: "C06" }).click();
   await page.getByRole("heading", { name: /咖啡店點餐/ }).waitFor();
