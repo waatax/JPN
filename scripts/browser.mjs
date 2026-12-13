@@ -246,6 +246,11 @@ try {
     url,
     "offline audio, five levels, transfer, export/import, mobile navigation, video storyboard, vocabulary flashcards",
   );
+} catch (e) {
+  // CI 失敗原因寫成 annotation，不用登入也看得到
+  if (process.env.GITHUB_ACTIONS)
+    console.log("::error title=browser test::" + String(e?.stack || e).replace(/\r?\n/g, "%0A"));
+  throw e;
 } finally {
   await Promise.race([
     browser.close(),
