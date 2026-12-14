@@ -10,7 +10,7 @@
 
 ## 影音課程
 
-規劃 45 集系列影片：發音五十音 5 集、常用句型 10 集、日常會話情境 30 集。每集全程中文講解加日語示範，只聽聲音也能學完整集：翻譯、重點說明、圖表內容、陷阱和題目都會念出來，對話的兩個角色用不同音高。每集另有 5 個單字和 4 句實用加碼。[總規劃](videos/README.md)列出腳本範本、迭代紀錄、品質關卡、製作流程與 15 週上片順序。`videos/` 另有 45 份逐集腳本（含完整中日逐字稿）、YouTube 標題說明（含章節時間）與 zh-TW、ja 字幕。插圖、圖表、單字卡與縮圖在 `public/video/`，全部為 1280×720 SVG。
+規劃 45 集系列影片：發音五十音 5 集、常用句型 10 集、日常會話情境 30 集。每集全程中文講解加日語示範，只聽聲音也能學完整集：翻譯、重點說明、圖表內容、陷阱和題目都會念出來，對話的兩個角色用不同音高。每集另有 5 個單字和 4 句實用加碼。[總規劃](docs/videos/README.md)列出腳本範本、迭代紀錄、品質關卡、製作流程與 15 週上片順序。`docs/videos/` 另有 45 份逐集腳本（含完整中日逐字稿）。成品 MP4 在本機的 `videos/`，每集一個檔案：字幕不燒進畫面，改成三軌可開關的字幕（日中對照、中文、日本語），YouTube 標題、說明（含章節時間、單字、加碼句、標籤）、章節與縮圖封面也都封裝在 MP4 裡。插圖、圖表、單字卡與縮圖在 `public/video/`，全部為 1280×720 SVG。
 
 網站「影片」頁可逐段播放分鏡、聽每句示範、單字和加碼句、跟讀錄音，並把連動卡片加入複習。自動播放時可用裝置語音念中文旁白。影片上架 YouTube 後，把影片 ID 寫進 `scripts/videos/youtube.json`，該集頁面會改為嵌入播放。MP4 只在本機產生，不進版本控制。
 
@@ -36,7 +36,7 @@
 
 教材編譯器讀取 JPN.MD 與 scripts/scenes.mjs。音檔已納入版本控制。需要補錄時可用 Python 3.11、pyopenjtalk-plus 和 soundfile 執行 scripts/voice.py，既存檔案會略過，修改台詞時需另行更新對應音檔。推送 main 後 GitHub Actions 驗證並只發布 dist。
 
-影片腳本的資料在 `scripts/videos/`，單字與加碼句在 `extra.mjs`。`npm test` 會重建所有影片產物並執行品質關卡。台詞可用 `漢字{よみ}` 指定朗讀。新增或修改示範句後，執行 `python scripts/voice.py` 補錄音檔並更新發音與秒數。再執行 `npm run speech`，以 Windows 內建台灣語音合成中文旁白、以 Open JTalk 合成日語片段，存到 `videos/audio/`（不進版本控制），並把秒數寫進 `scripts/videos/cues.json`。用 `PYTHON` 環境變數指定裝有 pyopenjtalk-plus 的 Python，`ZH_VOICE=Yating` 可換旁白聲音。單字資料在 `scripts/words.mjs`。修改後執行 `python scripts/words.py` 產生日語音檔：漢字讀法與標注讀音不同時改念讀音，例如一日（ついたち）。再執行 `npm run words` 產生中文音檔與每組 MP3，MP3 存到 `public/words/`。安裝 ffmpeg 與 Chrome 後，`npm run render -- C01` 會在 `videos/render/` 產生 MP4 與 YouTube 縮圖 PNG。不指定集數會算出全部。
+影片腳本的資料在 `scripts/videos/`，單字與加碼句在 `extra.mjs`。`npm test` 會重建所有影片產物並執行品質關卡。台詞可用 `漢字{よみ}` 指定朗讀。新增或修改示範句後，執行 `python scripts/voice.py` 補錄音檔並更新發音與秒數。再執行 `npm run speech`，以 Windows 內建台灣語音合成中文旁白、以 Open JTalk 合成日語片段，存到 `scripts/.cache/videos/audio/`（不進版本控制），並把秒數寫進 `scripts/videos/cues.json`。用 `PYTHON` 環境變數指定裝有 pyopenjtalk-plus 的 Python，`ZH_VOICE=Yating` 可換旁白聲音。單字資料在 `scripts/words.mjs`。修改後執行 `python scripts/words.py` 產生日語音檔：漢字讀法與標注讀音不同時改念讀音，例如一日（ついたち）。再執行 `npm run words` 產生中文音檔與每組 MP3，MP3 存到 `public/words/`。安裝 ffmpeg 與 Chrome 後，`npm run render -- C01` 會產生 `videos/C01 集名.mp4`，不指定集數會算出全部。只改字幕或說明時，`npm run render -- --pack` 直接重新封裝，不必重算畫面。YouTube 不會讀取 MP4 內嵌的字幕軌，要上傳字幕時用 `npm run render -- --srt C01` 取出三軌 SRT。
 
 ## 尚未達成的驗收
 

@@ -1,9 +1,8 @@
 // 影片系列編譯器：腳本範本 v4（純聽也完整）→ 語音提示時間軸 → 品質檢查 → 輸出
 //   public/video/*.svg      插圖、圖表、單字卡、加碼卡（App 與 Markdown 共用）
 //   public/video/<集>.json  App 分鏡頁：每段的完整中日語音提示
-//   videos/*.md             逐集腳本（含完整中日逐字稿）；videos/README.md 系列總規劃
-//   videos/youtube/*.txt    標題、說明（含章節時間、單字、加碼句）、標籤
-//   videos/subtitles/*.srt  中文與日語字幕
+//   docs/videos/*.md        逐集腳本（含完整中日逐字稿）；docs/videos/README.md 系列總規劃
+//   YouTube 標題、說明、章節與三軌字幕不另存檔，由 npm run render 直接封裝進 videos/*.mp4
 //   src/videos.json         App 影片清單與可播放的示範音
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -46,6 +45,7 @@ const json = (f) =>
   fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
 // readings.json：示範音（public/audio/V*）的讀音與秒數，由 voice.py 產生
 // cues.json：旁白（Z*）與日語片段（J*）的秒數，由 speech.mjs 產生
+const DOC = "docs/videos";
 export const readings = json("scripts/videos/readings.json");
 export const cueTimes = json("scripts/videos/cues.json");
 // 中文旁白語音：Windows 內建台灣語音（離線）。換聲音：ZH_VOICE=Yating
@@ -710,7 +710,7 @@ export function check(list) {
 }
 
 const mmss = (x) => fmt(x);
-function youtube(e) {
+export function youtube(e) {
   const S = F.SERIES[e.s],
     title = `${e.title}｜日語${S.name} ${e.id}`.slice(0, 100);
   const desc = [
@@ -751,7 +751,7 @@ function youtube(e) {
     "JLPT N5",
     "東京",
   ].filter(Boolean);
-  return `標題：\n${title}\n\n說明：\n${desc}\n\n標籤：\n${tags.join(", ")}\n\n縮圖：videos/render/${e.id}-thumb.png（npm run render 產生 1280×720 PNG）\n播放清單：${S.name}\n語言：中文（台灣）／字幕：zh-TW、ja\n`;
+  return { title, desc, tags, list: S.name };
 }
 // 平鋪的語音提示（含字幕資訊），字幕與算圖共用
 export function timeline(e) {
@@ -765,11 +765,26 @@ export function timeline(e) {
     })),
   );
 }
-function srt(e, lang) {
+// 字幕三軌：ja 日語、zh 中文、all 日中對照（日語＋讀音＋中文，等同舊版燒在畫面上的字幕）
+export function srt(e, lang) {
   const out = [];
   for (const c of timeline(e)) {
     let text = "";
-    if (lang === "ja") {
+    if (lang === "all") {
+      const l = c.line;
+      if (c.t === "line" && c.subs === false) text = ""; // 盲聽：畫面已有 🎧 提示
+      else if (l && (c.t === "line" || c.sub))
+        text = [
+          (l.role && l.kind === "line" ? l.role + "：" : "") + F.plain(l.text),
+          l.kana && l.kana !== F.plain(l.text) ? l.kana : "",
+          l.zh,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      else if (c.t === "count") text = c.text + "（3 秒）";
+      else if (c.t === "ja") text = [c.text, c.zh].filter(Boolean).join("\n");
+      else text = c.show || c.text || "";
+    } else if (lang === "ja") {
       if (c.t === "line" && c.subs) text = c.line.text;
       else if (c.t === "ja") text = c.text;
     } else if (c.t === "line") text = c.subs ? c.line.zh : "";
@@ -828,7 +843,7 @@ const vis = (e, v) =>
                 : "3 秒應答卡";
 function script(e) {
   const S = F.SERIES[e.s],
-    img = (f, alt) => `![${alt}](../public/video/${f})`;
+    img = (f, alt) => `![${alt}](../../public/video/${f})`;
   return `# ${e.id}｜${e.title}（${F.plain(e.ja)}）
 
 > 系列：${S.name}　·　程度：${e.level}${e.arc ? "　·　季：" + e.arc : ""}　·　片長：約 ${Math.floor(e.total / 60)} 分 ${String(Math.round(e.total % 60)).padStart(2, "0")} 秒　·　腳本範本 v4（純聽也完整）
@@ -881,7 +896,7 @@ ${e.quiz.map(([q, a], i) => `${i + 1}. ${md(q)}　→　**${md(F.plain(a))}**`).
 ${e.culture ? `## 7. 文化小筆記\n\n${md(e.culture)}\n` : ""}
 ## 8. 製作備註
 
-- 畫面 16:9、1280×720 以上；字幕在下方安全區，日語在上、發音在中、中文在下。
+- 畫面 16:9、1280×720；字幕不燒進畫面，封裝成 MP4 內三軌可開關字幕（日中對照／中文／日本語），圖卡縮在上方，下方留給播放器字幕。
 - 盲聽段不顯示字幕；其餘每一句日語都配中文旁白翻譯，純聽也能理解。
 - 對話中林以外的角色音高降 3 個半音，並在中文翻譯前念出角色名稱。
 - 草稿旁白為 Windows 台灣語音（${ZH.voice}）；正式版可由中文講者依第 3 節逐字稿錄製。日語示範定稿前請東京方言母語者審聽，換真人錄音時沿用相同音檔 ID。
@@ -895,8 +910,7 @@ export function compile() {
   const yt = json("scripts/videos/youtube.json");
   const list = episodes.map(build);
   check(list);
-  for (const d of ["public/video", "videos/youtube", "videos/subtitles"])
-    fs.mkdirSync(d, { recursive: true });
+  for (const d of ["public/video", DOC]) fs.mkdirSync(d, { recursive: true });
   const write = (f, s) =>
     (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== s) &&
     fs.writeFileSync(f, s);
@@ -915,10 +929,7 @@ export function compile() {
     write(`public/video/${e.id}-trap.svg`, F.trapCard(raw));
     write(`public/video/${e.id}-quiz.svg`, F.quizCard(raw));
     write(`public/video/${e.id}-runtime.svg`, F.runtimeChart(raw, e.seg));
-    write(`videos/${e.id}.md`, script(e));
-    write(`videos/youtube/${e.id}.txt`, youtube(e));
-    write(`videos/subtitles/${e.id}.zh-TW.srt`, srt(e, "zh"));
-    write(`videos/subtitles/${e.id}.ja.srt`, srt(e, "ja"));
+    write(`${DOC}/${e.id}.md`, script(e));
     // App 分鏡頁：只在打開該集時才下載
     write(
       `public/video/${e.id}.json`,
@@ -949,7 +960,7 @@ export function compile() {
   }
   const ordered = order.flat().map((id) => list.find((e) => e.id === id));
   write("public/video/roadmap.svg", F.roadmap(order, list));
-  write("videos/README.md", readme(list));
+  write(DOC + "/README.md", readme(list));
   write(
     "public/video/runtimes.svg",
     F.runtimes(
@@ -1023,14 +1034,14 @@ export function readme(list) {
 > 規劃 plan-v0.5.1　·　共 45 集：發音五十音 5 集、常用句型 10 集、日常會話情境 30 集　·　總片長約 ${Math.round(list.reduce((n, e) => n + e.total, 0) / 60)} 分鐘　·　腳本範本 v4（純聽也完整）
 > 本資料夾由 \`scripts/videos/\` 自動產生，請改資料檔再執行 \`npm test\`，不要直接改這裡的 Markdown。
 
-![15 週上片路線](../public/video/roadmap.svg)
+![15 週上片路線](../../public/video/roadmap.svg)
 
 ## 1. 定位
 
 - **觀眾**：零基礎到 A2 的繁體中文使用者，以赴日旅遊、留學、打工度假、移居者為主（對應 JPN.MD 0.5 首發客群）。
 - **承諾**：每集只教 1–3 個句型，看完立刻能在一個真實情境中開口；**通勤、做家事時只用聽的，也能學完整集**。
 - **和網站的關係**：影片負責「第一次接觸＋示範」，網站負責「複習＋產出」。每集說明欄與片尾都導向 \`#video/集數\`，該頁可逐段播放分鏡、聽每個單字與加碼句、跟讀錄音、把連動卡片加入 FSRS 複習。
-- **發布**：MP4 只在本機產生，不進 GitHub；上傳 YouTube 後把影片 ID 填進 \`scripts/videos/youtube.json\`，網站會改用 youtube-nocookie 嵌入播放。
+- **發布**：MP4 只在本機產生（\`videos/\`），不進 GitHub；上傳 YouTube 後把影片 ID 填進 \`scripts/videos/youtube.json\`，網站會改用 youtube-nocookie 嵌入播放。
 
 ## 2. 三個系列
 
@@ -1042,7 +1053,7 @@ export function readme(list) {
 
 全系列共有 ${count("zh")} 段中文旁白、${count("line") + count("ja")} 段日語示範；每集另有 5 個單字與 4 句實用加碼，合計 ${list.length * 5} 個單字、${list.length * 4} 句加碼句。
 
-![45 集片長](../public/video/runtimes.svg)
+![45 集片長](../../public/video/runtimes.svg)
 
 ## 3. 腳本範本 v4 與迭代紀錄
 
@@ -1089,16 +1100,16 @@ export function readme(list) {
 - **句子積木**：名詞淺綠、助詞紅框、述語深色、修飾黃色。
 - **角色**：主角「林（リン）」固定穿青綠色上衣，來自台灣；人物與店名全部原創虛構。
 - **聲音**：中文旁白為 Windows 內建台灣語音（${ZH.voice}，離線合成）；日語示範為 Open JTalk＋HTS Voice Mei，對話中另一個角色降 3 個半音。最終混音做響度標準化（約 −16 LUFS）。
-- **字幕**：日語在上、發音在中、中文在下；盲聽段完全不顯示。字幕檔在 \`videos/subtitles/\`（zh-TW 與 ja 兩軌）。
+- **字幕**：不燒進畫面，以可開關的字幕軌封裝在 MP4 裡：「日中對照」（日語、讀音、中文，預設開啟）、「中文」、「日本語」三軌；盲聽段只標示 🎧。播放器可切換或關閉字幕；畫面下方留白，字幕不會蓋住圖卡。
 
 ## 5. 製作流程
 
-1. **改腳本**：只改 \`scripts/videos/*.mjs\` 的資料（單字與加碼句在 \`extra.mjs\`），執行 \`npm test\` 重新產生插圖、腳本、YouTube 文案與字幕，並跑品質關卡。
+1. **改腳本**：只改 \`scripts/videos/*.mjs\` 的資料（單字與加碼句在 \`extra.mjs\`），執行 \`npm test\` 重新產生插圖與腳本並跑品質關卡（字幕與 YouTube 說明在算圖時直接封裝進 MP4）。
 2. **示範音**：\`python scripts/voice.py\` 以 Open JTalk 產生缺少的 \`public/audio/V*.mp3\`，同時寫入讀音與秒數（\`scripts/videos/readings.json\`）。
-3. **旁白與日語片段**：\`npm run speech\` 合成中文旁白與圖表裡的日語片段到 \`videos/audio/\`（不進 Git），秒數寫進 \`scripts/videos/cues.json\`，時間軸跟著更新。
-4. **草稿影片**：\`npm run render -- C01\`（不加參數則全部）逐格算圖、混音並合成 \`videos/render/C01.mp4\` 與 \`C01-thumb.png\`。此資料夾與所有 MP4 都在 .gitignore 中。
+3. **旁白與日語片段**：\`npm run speech\` 合成中文旁白與圖表裡的日語片段到 \`scripts/.cache/videos/audio/\`（不進 Git），秒數寫進 \`scripts/videos/cues.json\`，時間軸跟著更新。
+4. **草稿影片**：\`npm run render -- C01\`（不加參數則全部）逐格算圖、混音並輸出完整的 \`videos/C01 集名.mp4\`：三軌字幕、YouTube 標題與說明（含章節、單字、加碼句、標籤）、MP4 章節與縮圖封面都封裝在同一個檔案裡，\`videos/\` 只放這 45 支 MP4，不進 Git。只改字幕或說明時用 \`npm run render -- --pack\` 重新封裝，不必重算畫面。
 5. **審訂**：日語示範交給東京方言母語者審聽；想換真人中文旁白時，依各集腳本第 3 節逐字稿錄製。
-6. **上傳 YouTube**：標題、說明（含章節、單字、加碼句）、標籤直接複製 \`videos/youtube/集數.txt\`；上傳兩軌字幕；縮圖用 render 產生的 PNG。
+6. **上傳 YouTube**：上傳 MP4 後，標題、說明、標籤可從檔案內容複製（檔案內容：\`ffprobe 檔名\`）。YouTube 不會讀取 MP4 內嵌的字幕軌，需要 YouTube 字幕時用 \`npm run render -- --srt C01\` 從 MP4 取出 SRT 上傳。
 7. **連回網站**：把影片 ID 寫進 \`scripts/videos/youtube.json\`（例如 \`{"C01": "影片ID"}\`），推送後網站自動改為嵌入播放。
 
 ## 6. YouTube 發布規格

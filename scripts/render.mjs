@@ -1,18 +1,38 @@
 // 本機影片算圖：語音提示時間軸 → 1280×720 畫格（Chrome）＋中日混音（Node）→ MP4（ffmpeg）
-// 用法：npm run render -- [集數…]
+// 用法：npm run render -- [集數…]          算圖並封裝
+//       npm run render -- --pack [集數…]   只重新封裝字幕與說明（沿用現有 MP4 的畫面與聲音）
+//       npm run render -- --srt [集數…]    從 MP4 取出三軌 SRT 到 scripts/.cache/videos/srt/（上傳 YouTube 用）
 // 先執行 python scripts/voice.py 與 npm run speech，讓示範音、中文旁白、日語片段都備齊。
-// 輸出 videos/render/<集數>.mp4 與 <集數>-thumb.png（YouTube 縮圖）。此資料夾不進 Git。
+// 輸出 videos/<集數> <集名>.mp4：字幕不燒進畫面，三軌可開關字幕（日中對照／中文／日本語）、
+// YouTube 標題與說明（含章節、單字、加碼句、標籤）、MP4 章節與縮圖封面都封裝在同一個檔案。此資料夾不進 Git。
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
-import { episodes, build, timeline } from "./videos/index.mjs";
+import { episodes, build, timeline, srt, youtube } from "./videos/index.mjs";
 import { FONT, SERIES, esc } from "./videos/figures.mjs";
 import { readWav, writeWav, tidy, RATE } from "./videos/wav.mjs";
 
 const args = process.argv.slice(2),
   ids = args.filter((a) => !a.startsWith("--")),
   list = episodes.map(build).filter((e) => !ids.length || ids.includes(e.id)),
-  OUT = "videos/render";
+  OUT = "videos",
+  WORK = "scripts/.cache/videos/render",
+  CLIPS = "scripts/.cache/videos/audio/clip",
+  mode = args.includes("--pack")
+    ? "pack"
+    : args.includes("--srt")
+      ? "srt"
+      : "render";
+// 檔名：集數＋集名（去掉 Windows 不允許的字元），YouTube 預設會拿檔名當標題草稿
+const named = (e) =>
+  `${OUT}/${e.id} ${e.title.replace(/[<>:"/\\|?*]/g, "")}.mp4`;
+const existing = (e) =>
+  fs.existsSync(OUT)
+    ? fs
+        .readdirSync(OUT)
+        .filter((f) => f.startsWith(e.id + " ") && f.endsWith(".mp4"))
+        .map((f) => OUT + "/" + f)
+    : [];
 const fail = (msg) => {
   console.error(msg);
   process.exit(1);
@@ -23,19 +43,20 @@ try {
 } catch {
   fail("需要先安裝 ffmpeg");
 }
-for (const e of list)
-  for (const c of timeline(e)) {
-    const f =
-      c.t === "line"
-        ? `public/audio/${c.id}.mp3`
-        : c.t === "count"
-          ? ""
-          : `videos/audio/clip/${c.id}.wav`;
-    if (f && !fs.existsSync(f))
-      fail(
-        `${e.id} 缺少音檔 ${f}：請先執行 python scripts/voice.py 與 npm run speech`,
-      );
-  }
+if (mode === "render")
+  for (const e of list)
+    for (const c of timeline(e)) {
+      const f =
+        c.t === "line"
+          ? `public/audio/${c.id}.mp3`
+          : c.t === "count"
+            ? ""
+            : `${CLIPS}/${c.id}.wav`;
+      if (f && !fs.existsSync(f))
+        fail(
+          `${e.id} 缺少音檔 ${f}：請先執行 python scripts/voice.py 與 npm run speech`,
+        );
+    }
 
 const visual = (e, v) =>
   v === "thumb" ? e.id + "-thumb.svg" : v === "scene" ? e.id + "-scene.svg" : v;
@@ -49,16 +70,13 @@ const css = `*{margin:0;box-sizing:border-box}body{width:1280px;height:720px;pos
 .role{display:inline-block;font-size:20px;padding:2px 12px;border-radius:12px;background:#fde9b8;color:#193c40;margin-bottom:6px}`;
 function html(e, st) {
   const c = SERIES[e.s].color;
+  // 字幕不燒進畫面（改成 MP4 內可開關的字幕軌）；畫面只留盲聽提示與 3 秒倒數
   let sub = "";
-  if (st.line && st.subs !== false)
-    sub = `${st.line.role && st.line.kind === "line" ? `<div class="role">${esc(st.line.role)}</div>` : ""}<div class="ja" lang="ja">${esc(st.line.text)}</div>${st.line.kana ? `<div class="kana" lang="ja">${esc(st.line.kana)}</div>` : ""}<div class="zh">${esc(st.line.zh)}</div>`;
-  else if (st.line) sub = `<div class="ear">🎧 字幕關閉：只用耳朵聽</div>`;
+  if (st.line && st.subs === false)
+    sub = `<div class="ear">🎧 盲聽：只用耳朵聽</div>`;
   else if (st.n)
     sub = `<div class="quiz">${esc(st.quiz)}</div><div class="n">${st.n}</div>`;
-  else if (st.ja)
-    sub = `<div class="ja" lang="ja">${esc(st.ja)}</div>${st.zh ? `<div class="zh">${esc(st.zh)}</div>` : ""}`;
-  else if (st.say) sub = `<div class="say">${esc(st.say)}</div>`;
-  // 圖卡縮到字幕列上方，字幕不再蓋住最後幾列
+  // 圖卡縮在畫面上半，下方留給播放器顯示的字幕，字幕不會蓋住圖卡
   const card = st.visual !== "thumb" && st.visual !== "scene";
   return `<!doctype html><meta charset="utf-8"><style>${css}</style><div class="v${card ? " card" : ""}">${svg(visual(e, st.visual))}</div><div class="chip" style="background:${c}">${esc(st.name)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}`;
 }
@@ -138,14 +156,139 @@ function mix(e, file) {
             Math.min(1, i / 200, (n - i) / 400);
         put(beep, c.at + k);
       }
-    else put(readWav(`videos/audio/clip/${c.id}.wav`).samples, c.at);
+    else put(readWav(`${CLIPS}/${c.id}.wav`).samples, c.at);
   }
   for (let i = 0; i < buf.length; i++)
     buf[i] = Math.max(-1, Math.min(1, buf[i]));
   writeWav(file, buf.subarray(0, Math.ceil(e.total * RATE)));
 }
 
+const ff = (a) =>
+  execFileSync("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", ...a], {
+    stdio: "inherit",
+  });
+const dur = (s) =>
+  `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+// 三軌字幕：順序即播放器選單順序；日中對照預設開啟，其餘可切換或全部關閉
+const TRACKS = [
+  ["all", "jpn", "日中對照（日語・讀音・中文）"],
+  ["zh", "chi", "中文"],
+  ["ja", "jpn", "日本語"],
+];
+const meta = (s) => String(s).replace(/([=;#\\\n])/g, "\\$1");
+// 把畫面＋聲音（raw）、字幕、說明、章節、封面封裝成最終 MP4
+function pack(e, raw, thumb, dir) {
+  const y = youtube(e),
+    chapters = e.seg
+      .map(
+        (x) =>
+          `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${Math.round(x.at * 1000)}\nEND=${Math.round((x.at + x.sec) * 1000)}\ntitle=${meta(x.name)}`,
+      )
+      .join("\n");
+  fs.writeFileSync(
+    `${dir}/meta.txt`,
+    `;FFMETADATA1\ntitle=${meta(y.title)}\nartist=JPN 東京日語散步\nalbum=${meta(y.list)}\ngenre=Education\ndescription=${meta(y.desc)}\ncomment=${meta(y.desc + "\n\n標籤：" + y.tags.join(", "))}\nkeywords=${meta(y.tags.join(", "))}\n${chapters}\n`,
+  );
+  TRACKS.forEach(([k]) => fs.writeFileSync(`${dir}/${k}.srt`, srt(e, k)));
+  const out = named(e),
+    tmp = `${dir}/out.mp4`;
+  ff([
+    "-i",
+    raw,
+    ...TRACKS.flatMap(([k]) => ["-i", `${dir}/${k}.srt`]),
+    "-i",
+    thumb,
+    "-i",
+    `${dir}/meta.txt`,
+    "-map",
+    "0:v:0",
+    "-map",
+    "0:a:0",
+    ...TRACKS.flatMap((_, i) => ["-map", String(i + 1)]),
+    "-map",
+    String(TRACKS.length + 1),
+    "-map_metadata",
+    String(TRACKS.length + 2),
+    "-map_chapters",
+    String(TRACKS.length + 2),
+    "-c:v:0",
+    "copy",
+    "-c:a",
+    "copy",
+    "-c:s",
+    "mov_text",
+    "-c:v:1",
+    "png",
+    "-disposition:v:1",
+    "attached_pic",
+    "-metadata:s:a:0",
+    "language=chi",
+    ...TRACKS.flatMap(([, lang, name], i) => [
+      `-metadata:s:s:${i}`,
+      `language=${lang}`,
+      `-metadata:s:s:${i}`,
+      `title=${name}`,
+      `-metadata:s:s:${i}`,
+      `handler_name=${name}`,
+      `-disposition:s:${i}`,
+      i === 0 ? "default" : "0",
+    ]),
+    "-movflags",
+    "+faststart",
+    tmp,
+  ]);
+  for (const f of existing(e)) fs.rmSync(f);
+  fs.renameSync(tmp, out);
+  return out;
+}
+
 fs.mkdirSync(OUT, { recursive: true });
+if (mode === "srt") {
+  for (const e of list) {
+    const [mp4] = existing(e);
+    if (!mp4) fail(`${e.id} 還沒有 MP4，請先 npm run render -- ${e.id}`);
+    const dir = "scripts/.cache/videos/srt";
+    fs.mkdirSync(dir, { recursive: true });
+    const names = ["日中對照", "zh-TW", "ja"];
+    ff([
+      "-i",
+      mp4,
+      ...TRACKS.flatMap((_, i) => [
+        "-map",
+        `0:s:${i}`,
+        `${dir}/${e.id}.${names[i]}.srt`,
+      ]),
+    ]);
+    console.log(
+      `${e.id}：${names.map((n) => `${dir}/${e.id}.${n}.srt`).join("、")}`,
+    );
+  }
+  process.exit(0);
+}
+if (mode === "pack") {
+  for (const e of list) {
+    const [mp4] = existing(e);
+    if (!mp4) fail(`${e.id} 還沒有 MP4，請先 npm run render -- ${e.id}`);
+    const dir = `${WORK}/${e.id}`;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    ff([
+      "-i",
+      mp4,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a:0",
+      "-c",
+      "copy",
+      `${dir}/raw.mp4`,
+    ]);
+    ff(["-i", mp4, "-map", "0:v:1", "-c", "copy", `${dir}/thumb.png`]);
+    console.log(pack(e, `${dir}/raw.mp4`, `${dir}/thumb.png`, dir));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  process.exit(0);
+}
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({
@@ -153,20 +296,20 @@ try {
   });
   for (const e of list) {
     const t0 = Date.now(),
-      dir = `${OUT}/${e.id}`;
+      dir = `${WORK}/${e.id}`;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     await page.setContent(
       `<!doctype html><meta charset="utf-8"><style>${css}</style><div class="v">${svg(e.id + "-thumb.svg")}</div>`,
     );
-    await page.screenshot({ path: `${OUT}/${e.id}-thumb.png` });
+    await page.screenshot({ path: `${dir}/thumb.png` });
     const seen = new Map(),
       concat = [];
     for (const st of states(e)) {
-      const key = JSON.stringify({ ...st, dur: 0 });
+      const key = html(e, st);
       if (!seen.has(key)) {
         const f = `f${String(seen.size).padStart(4, "0")}.png`;
-        await page.setContent(html(e, st));
+        await page.setContent(key);
         await page.screenshot({ path: `${dir}/${f}` });
         seen.set(key, f);
       }
@@ -176,52 +319,43 @@ try {
     fs.writeFileSync(`${dir}/frames.txt`, concat.join("\n"));
     mix(e, `${dir}/mix.wav`);
     decoded.clear();
-    execFileSync(
-      "ffmpeg",
-      [
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        `${dir}/frames.txt`,
-        "-i",
-        `${dir}/mix.wav`,
-        "-map",
-        "0:v",
-        "-map",
-        "1:a",
-        "-r",
-        "30",
-        "-c:v",
-        "libx264",
-        "-tune",
-        "stillimage",
-        "-pix_fmt",
-        "yuv420p",
-        "-af",
-        "loudnorm=I=-16:TP=-1.5:LRA=11",
-        "-ar",
-        "48000",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-t",
-        String(e.total),
-        "-movflags",
-        "+faststart",
-        `${OUT}/${e.id}.mp4`,
-      ],
-      { stdio: "inherit" },
-    );
+    ff([
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      `${dir}/frames.txt`,
+      "-i",
+      `${dir}/mix.wav`,
+      "-map",
+      "0:v",
+      "-map",
+      "1:a",
+      "-r",
+      "30",
+      "-c:v",
+      "libx264",
+      "-tune",
+      "stillimage",
+      "-pix_fmt",
+      "yuv420p",
+      "-af",
+      "loudnorm=I=-16:TP=-1.5:LRA=11",
+      "-ar",
+      "48000",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "160k",
+      "-t",
+      String(e.total),
+      `${dir}/raw.mp4`,
+    ]);
+    const out = pack(e, `${dir}/raw.mp4`, `${dir}/thumb.png`, dir);
     fs.rmSync(dir, { recursive: true, force: true });
     console.log(
-      `${e.id}.mp4  ${Math.floor(e.total / 60)}:${String(e.total % 60).padStart(2, "0")}  ${seen.size} 張畫格  ${Math.round((Date.now() - t0) / 1000)} 秒`,
+      `${out}  ${dur(e.total)}  ${seen.size} 張畫格  ${Math.round((Date.now() - t0) / 1000)} 秒`,
     );
   }
 } finally {

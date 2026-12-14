@@ -1,5 +1,5 @@
 // 旁白與日語片段合成：中文用 Windows 內建台灣語音（zh.ps1），日語片段用 Open JTalk（ja.py）
-// 輸出 videos/audio/clip/<ID>.wav（24 kHz、已去頭尾靜音、音量一致，不進 Git），
+// 輸出 scripts/.cache/videos/audio/clip/<ID>.wav（24 kHz、已去頭尾靜音、音量一致，不進 Git），
 // 秒數寫進 scripts/videos/cues.json，時間軸與 YouTube 章節依此計算。
 // 用法：npm run speech（PYTHON 環境變數可指定裝了 pyopenjtalk 的 Python）
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { episodes, build, ZH } from "./index.mjs";
 import { readWav, writeWav, resample, tidy, RATE } from "./wav.mjs";
 
-const DIR = "videos/audio",
+const DIR = "scripts/.cache/videos/audio",
   CLIP = DIR + "/clip",
   RAW = DIR + "/raw",
   OUT = "scripts/videos/cues.json";
