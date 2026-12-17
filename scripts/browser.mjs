@@ -165,8 +165,16 @@ try {
   await page.getByRole("heading", { name: /咖啡店點餐/ }).waitFor();
   await page.locator("section.seg").nth(18).waitFor();
   assert.equal(await page.locator(".chapters button").count(),19);
-  assert.match(await page.locator(".watch iframe").getAttribute("src"),/embed\/K1NCgpX7pGM/);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const embed = page.locator("iframe");
+  assert.equal(await embed.count(), 1);
+  const playerURL = new URL(await embed.getAttribute("src"));
+  assert.equal(playerURL.origin, "https://www.youtube-nocookie.com");
+  assert.equal(playerURL.pathname, "/embed/K1NCgpX7pGM");
+  assert.match(await embed.getAttribute("title"), /咖啡店點餐/);
+  const direct = new URL(await page.locator("a.watch-link[target=_blank]").getAttribute("href"));
+  assert.equal(direct.origin, "https://www.youtube.com");
+  assert.equal(direct.searchParams.get("v"), "K1NCgpX7pGM");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   // 純聽版：每段都有逐字稿；單字 5 個、實用加碼 4 句都能逐句播放
   assert.equal(
     await page.getByText("逐字稿（純聽版完整內容）").count(),
@@ -198,9 +206,22 @@ try {
   const ep = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
+  // Only these two upstream nodes in the verified YouTube frame are outside
+  // our control. Check each node individually, including the iframe itself.
+  const upstream = new Map([
+    ["aria-allowed-attr", ".ytmVideoInfoVideoTitle"],
+    ["aria-prohibited-attr", "#movie_player"],
+  ]);
   for (const v of ep.violations) {
-    console.log("影片 C06", v.id, v.impact, v.nodes[0].target);
-    if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+    for (const { target } of v.nodes) {
+      if (target.length === 2 && target[0] === "iframe" &&
+          upstream.has(v.id) && target[1] === upstream.get(v.id)) {
+        console.warn("YouTube player accessibility", v.id, v.impact, target);
+        continue;
+      }
+      console.log("影片 C06", v.id, v.impact, target);
+      if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+    }
   }
   // 單字閃卡：8 組 × 50 字，日中跟讀、整組 MP3、加入複習
   await click("單字");
