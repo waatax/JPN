@@ -163,8 +163,10 @@ try {
   assert.equal(await page.locator(".episode").count(), 45);
   await page.locator(".episode").filter({ hasText: "C06" }).click();
   await page.getByRole("heading", { name: /咖啡店點餐/ }).waitFor();
-  // 分鏡在標題之後才載入，等第 16 段出現再檢查
-  await page.locator("section.seg").nth(15).waitFor();
+  await page.locator("section.seg").nth(18).waitFor();
+  assert.equal(await page.locator(".chapters button").count(),19);
+  assert.match(await page.locator(".watch iframe").getAttribute("src"),/embed\/K1NCgpX7pGM/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // 純聽版：每段都有逐字稿；單字 5 個、實用加碼 4 句都能逐句播放
   assert.equal(
     await page.getByText("逐字稿（純聽版完整內容）").count(),

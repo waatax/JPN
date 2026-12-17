@@ -1,4 +1,4 @@
-// 影片系列編譯器：腳本範本 v4（純聽也完整）→ 語音提示時間軸 → 品質檢查 → 輸出
+// 影片系列編譯器：腳本範本 v6（純聽也完整）→ 語音提示時間軸 → 品質檢查 → 輸出
 //   public/video/*.svg      插圖、圖表、單字卡、加碼卡（App 與 Markdown 共用）
 //   public/video/<集>.json  App 分鏡頁：每段的完整中日語音提示
 //   docs/videos/*.md        逐集腳本（含完整中日逐字稿）；docs/videos/README.md 系列總規劃
@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
+import { listening } from "./listening.mjs";
 import kana from "./kana.mjs";
 import patterns from "./patterns.mjs";
 import talk1 from "./talk1.mjs";
@@ -491,7 +492,7 @@ function example(ep, all, k, i) {
   return { text: k[0] };
 }
 
-// 腳本範本 v4：純聽也完整。每段都是「中文旁白＋日語示範」的語音提示序列
+// 腳本範本 v6：純聽也完整。每段都是「中文旁白＋日語示範」的語音提示序列
 export function build(ep) {
   const s = ep.id[0],
     kanaMode = s === "K",
@@ -520,9 +521,10 @@ export function build(ep) {
     add = (k, name, visual, cues, o = {}) =>
       seg.push({ k, name, visual, cues: cues.flat(Infinity), ...o });
 
-  add("hook", "開場鉤子", "thumb", [
+  add("hook", "今天的任務", "thumb", [
     zh(`${F.SERIES[s].name}第 ${+ep.id.slice(1)} 集：${ep.title}。`),
     talk(ep.hook),
+    zh("通勤時只聽就好。開車請專心看路，不必跟讀或作答。"),
   ]);
   add("goal", "本集目標", "thumb", [
     zh(`這一集學 ${ep.key.length} 件事。`),
@@ -532,15 +534,15 @@ export function build(ep) {
     kanaMode
       ? zh("先別看字，只用耳朵聽，猜猜每個詞是什麼意思。")
       : zh(
-          `先只用耳朵聽一段對話，不看字幕。場景是：${ep.title.split("：")[0]}。說話的是${Object.values(ep.roles || {}).join("和")}。`,
+          `先聽一段對話。場景是：${ep.title.split("：")[0]}。說話的是${Object.values(ep.roles || {}).join("和")}。`,
         ),
     lines.map((l) => line(l, { subs: false, pause: 0.8 })),
   ]);
   add("read", "逐句精讀", "scene", [
     zh(
       kanaMode
-        ? "現在看著假名再聽一次。每個詞先聽日語，再聽中文，最後跟著念。"
-        : "現在一句一句來。每句先聽日語，再聽中文意思，然後再聽一次，請跟著說。",
+        ? "現在一個詞一個詞聽。先聽日語，再聽中文，最後留一點時間回想發音。"
+        : "現在一句一句來。每句先聽日語，再聽中文意思，然後再聽一次，留意剛才沒聽清楚的部分。",
     ),
     lines.map((l) => [
       line(l, { pause: 0.4 }),
@@ -557,7 +559,11 @@ export function build(ep) {
         zh(end(`重點${"一二三"[i]}：${k[1]}`)),
         exCue(i),
         talk(k[2]),
-        i < ep.charts.length ? chartCues(ep.charts[i], ep, K) : [],
+        i < ep.charts.length
+          ? [chartCues(ep.charts[i], ep, K)]
+              .flat(Infinity)
+              .map((c) => ({ ...c, diagram: true }))
+          : [],
         zh("再聽一次："),
         exCue(i, { pause: 1 }),
       ],
@@ -604,17 +610,82 @@ export function build(ep) {
     zh("再說一次："),
     right ? line(right, { pause: 1.2 }) : ja(ep.trap[1], { pause: 1.2 }),
   ]);
-  add("quiz", "3 秒應答", `${ep.id}-quiz.svg`, [
+  const [question, focus, answer] = listening[ep.id];
+  const space = (l) => r1(Math.min(7, Math.max(3, l.dur * 1.25 + 1.5)));
+  const prompt = (l) => {
+    const meaning = l.zh.replace(/（[^）]*）/g, "").trim() || l.zh;
+    const cues = talk(meaning);
+    cues.at(-1).pause = space(l);
+    return [cues, line(l, { pause: r1(l.dur + 0.9) })];
+  };
+  // 同一組素材分三種聽法：意義回想、角色接話、帶問題聽完整段落。
+  const vocabulary = kind("word"),
+    alternatives = kind("swap"),
+    extras = kind("more");
+  add("recall", "聽中文，想日語", ep.id + "-words.svg", [
+    zh(
+      "剛才從日語聽意思，現在反過來。先聽中文，在心裡想想日語怎麼說。停一下，就會聽到示範。",
+    ),
+    [2, 0, 4, 1, 3].map((i) => prompt(vocabulary[i])),
     zh(
       kanaMode
-        ? "3 秒應答：聽到中文，3 秒內用日語說出來。"
-        : "3 秒應答：聽到中文，3 秒內用日語說出口。說不出來也沒關係，聽答案再說一次。",
+        ? "接著換三個詞。留意每個音占幾拍。"
+        : "把剛才練過的句子換個順序。留意替換的部分。",
     ),
+    [1, 2, 0].map((i) => prompt(alternatives[i])),
+  ]);
+  const partner = lines.some((l) => l.role === "林") ? "林" : ep.roles?.B;
+  add("turn", kanaMode ? "打散詞序，聽音辨義" : "換位接話", "scene", [
+    kanaMode
+      ? [
+          zh(
+            "現在打散順序。先聽一個詞，回想意思。聽到中文後，再聽一次原音，留意每一拍。",
+          ),
+          [7, 1, 4, 0, 8, 3, 6, 9, 2, 5].map((i) => {
+            const l = lines[i];
+            return [
+              line(l, { subs: false, pause: 2.5 }),
+              talk(l.zh.replace(/（[^）]*）/g, "")),
+              line(l, { pause: 1.4 }),
+            ];
+          }),
+        ]
+      : [
+          zh(
+            "現在換位聽對話。把自己想成" +
+              partner +
+              "。對方說日語，輪到你時會先聽到中文提示，再聽日語示範。",
+          ),
+          lines.map((l) =>
+            l.role === partner ? prompt(l) : line(l, { pause: 1.1 }),
+          ),
+        ],
+    zh("離開剛才的順序，再聽四個實用說法。先聽中文，接著核對日語。"),
+    [2, 0, 3, 1].map((i) => prompt(extras[i])),
+  ]);
+  add("focus", "帶著問題重聽", "scene", [
+    zh(
+      kanaMode
+        ? "最後再聽一遍這組詞。這次只留意一件事。"
+        : "再聽一次完整對話。這次只抓一個重點。",
+    ),
+    zh(question, { pause: 1.3 }),
+    lines.map((l, i) =>
+      line(l, {
+        subs: false,
+        pause: i === lines.length - 1 ? 3.5 : kanaMode ? 1.2 : 0.65,
+      }),
+    ),
+    zh(answer, { pause: 0.7 }),
+    line(lines[focus], { pause: 2 }),
+  ]);
+  add("quiz", "聽提示，核對答案", ep.id + "-quiz.svg", [
+    zh("接下來有三個提示。聽完中文，稍等一下就會聽到日語。只聽答案也可以。"),
     ep.quiz.map(([q, a], i) => {
       const l = find(a);
       return [
         zh(`第${"一二三"[i]}題：${q}`, { quiz: q }),
-        { t: "count", text: q, dur: 3, pause: 0.3 },
+        { t: "count", text: q, dur: l ? space(l) : 4, pause: 0.3 },
         l
           ? line(l, { pause: Math.max(1.5, r1(l.dur + 0.5)) })
           : ja(a, { pause: 2 }),
@@ -622,7 +693,7 @@ export function build(ep) {
     }),
   ]);
   add("shadow", "雙速跟讀", "scene", [
-    zh("最後跟讀兩輪：先放慢到 0.8 倍，再用原速。請和聲音同時開口。"),
+    zh("現在聽兩種速度。慢速先聽清每個音，原速再聽整句的節奏。"),
     lines.map((l) => line(l, { rate: 0.8, pause: 0.7 })),
     zh("原速："),
     lines.map((l) => line(l, { pause: 0.7 })),
@@ -641,12 +712,26 @@ export function build(ep) {
       talk(l.zh, { sub: l.id }),
     ]),
   ]);
-  add("cta", "收尾與練習", "thumb", [
+  add("cta", "本集結束", "thumb", [
+    zh(
+      "今天就聽到這裡。等到方便練習的時候，再挑一句自己最想用的話，試著說說看。",
+    ),
     talk(
-      `到 JPN 網站的「影片」頁，${ep.cards.length ? "按「練習本集句子」把句子加入複習，" : ""}再錄下自己的跟讀。下一集：${next.title}。我們下次見！`,
+      ep.id === "C30"
+        ? "這是最後一集。謝謝你一路聽到這裡。"
+        : `下一集：${next.title}。我們下次見！`,
     ),
   ]);
 
+  // 初學者先建立音形連結，會話先聽情境，再補充詞彙與結構。
+  const sequence = (
+    kanaMode
+      ? "hook goal key blind read swap words trap recall more shadow turn quiz culture focus recap cta"
+      : s === "P"
+        ? "hook goal blind key read swap trap words more recall shadow turn quiz culture focus recap cta"
+        : "hook blind goal words read key swap trap recall more shadow turn quiz culture focus recap cta"
+  ).split(" ");
+  seg.sort((a, b) => sequence.indexOf(a.k) - sequence.indexOf(b.k));
   // 排時間：每段開頭留 0.6 秒，結尾留 0.8 秒；YouTube 章節至少 10 秒
   let at = 0;
   for (const x of seg) {
@@ -715,6 +800,7 @@ export function youtube(e) {
     title = `${e.title}｜日語${S.name} ${e.id}`.slice(0, 100);
   const desc = [
     e.hook,
+    "通勤可全程純聽。開車時請專心看路，不必操作或作答。",
     "",
     "全程中文講解＋日語示範：不看畫面、只用聽的，也能學完整集。",
     "",
@@ -768,27 +854,37 @@ export function timeline(e) {
 // 字幕三軌：ja 日語、zh 中文、all 日中對照（日語＋讀音＋中文，等同舊版燒在畫面上的字幕）
 export function srt(e, lang) {
   const out = [];
+  const seen = new Set();
   for (const c of timeline(e)) {
+    const key = c.seg.at + "-" + c.id;
+    const guess =
+      c.t === "line" &&
+      ["read", "swap", "words", "more"].includes(c.seg.k) &&
+      !seen.has(key);
+    const hide =
+      guess || (c.seg.k === "shadow" && c.t === "line" && c.rate !== 0.8);
+    if (c.t === "line") seen.add(key);
     let text = "";
     if (lang === "all") {
       const l = c.line;
-      if (c.t === "line" && c.subs === false) text = ""; // 盲聽：畫面已有 🎧 提示
+      if (c.t === "line" && c.subs === false)
+        text = ""; // 盲聽：畫面已有 🎧 提示
       else if (l && (c.t === "line" || c.sub))
         text = [
           (l.role && l.kind === "line" ? l.role + "：" : "") + F.plain(l.text),
-          l.kana && l.kana !== F.plain(l.text) ? l.kana : "",
-          l.zh,
+          !hide && l.kana && l.kana !== F.plain(l.text) ? l.kana : "",
+          hide ? "" : l.zh,
         ]
           .filter(Boolean)
           .join("\n");
-      else if (c.t === "count") text = c.text + "（3 秒）";
+      else if (c.t === "count") text = c.text + "（想一想）";
       else if (c.t === "ja") text = [c.text, c.zh].filter(Boolean).join("\n");
       else text = c.show || c.text || "";
     } else if (lang === "ja") {
       if (c.t === "line" && c.subs) text = c.line.text;
       else if (c.t === "ja") text = c.text;
-    } else if (c.t === "line") text = c.subs ? c.line.zh : "";
-    else if (c.t === "count") text = c.text + "（3 秒）";
+    } else if (c.t === "line") text = c.subs && !hide ? c.line.zh : "";
+    else if (c.t === "count") text = c.text + "（想一想）";
     else if (c.t === "zh" && c.sub) text = c.line.zh;
     else if (c.t === "zh" || c.t === "ja") text = c.show || c.text;
     if (!text) continue;
@@ -799,7 +895,7 @@ export function srt(e, lang) {
   return out
     .map(
       (v, i) =>
-        `${i + 1}\n${fmt(v.at, true)} --> ${fmt(Math.max(v.end, v.at + 1), true)}\n${v.text}\n`,
+        `${i + 1}\n${fmt(v.at, true)} --> ${fmt(Math.min(out[i + 1]?.at ?? e.total, Math.max(v.end, v.at + 1)), true)}\n${v.text}\n`,
     )
     .join("\n");
 }
@@ -818,7 +914,7 @@ function transcript(e, x) {
       rows.push(
         `- 🎌 ${c.subs === false ? "（字幕關閉）" : ""}${l.role && l.kind === "line" ? md(l.role) + "：" : ""}**${md(l.text)}**${c.rate ? `（${c.rate} 倍速）` : ""}`,
       );
-    } else if (c.t === "count") rows.push("- ⏱ 倒數 3 秒，換你說");
+    } else if (c.t === "count") rows.push("- ⏱ 留白後播放示範");
     else if (c.show) rows.push(`- 🗣 ${md(c.show)}`);
     else
       rows.push(c.t === "ja" ? `- 🎌 **${md(c.text)}**` : `- 🗣 ${md(c.text)}`);
@@ -840,13 +936,13 @@ const vis = (e, v) =>
               ? "加碼卡"
               : v.includes("trap")
                 ? "陷阱卡（✗／✓）"
-                : "3 秒應答卡";
+                : "聽提示，核對答案卡";
 function script(e) {
   const S = F.SERIES[e.s],
     img = (f, alt) => `![${alt}](../../public/video/${f})`;
   return `# ${e.id}｜${e.title}（${F.plain(e.ja)}）
 
-> 系列：${S.name}　·　程度：${e.level}${e.arc ? "　·　季：" + e.arc : ""}　·　片長：約 ${Math.floor(e.total / 60)} 分 ${String(Math.round(e.total % 60)).padStart(2, "0")} 秒　·　腳本範本 v4（純聽也完整）
+> 系列：${S.name}　·　程度：${e.level}${e.arc ? "　·　季：" + e.arc : ""}　·　片長：約 ${Math.floor(e.total / 60)} 分 ${String(Math.round(e.total % 60)).padStart(2, "0")} 秒　·　腳本範本 v6（純聽也完整）
 > 練習頁：[${SITE}#video/${e.id}](${SITE}#video/${e.id})　·　YouTube：上傳後填入 \`scripts/videos/youtube.json\`
 
 ${img(e.id + "-thumb.svg", "縮圖")}
@@ -855,13 +951,13 @@ ${img(e.id + "-thumb.svg", "縮圖")}
 
 ${e.key.map((k, i) => `${i + 1}. **${ruby(k[0])}**——${k[1]}。${k[2]}`).join("\n")}
 
-**開場鉤子**：${e.hook}
+**今天的任務**：${e.hook}
 
 ## 2. 分鏡總表
 
 | 時間 | 段落 | 畫面 | 長度 |
 | --- | --- | --- | --- |
-${e.seg.map((x) => `| ${mmss(x.at)} | ${x.name} | ${vis(e, x.visual)}${x.k === "blind" ? "（字幕關閉）" : ""} | ${Math.round(x.sec)} 秒 |`).join("\n")}
+${e.seg.map((x) => `| ${mmss(x.at)} | ${x.name} | ${{ blind: "遮字聽辨", recall: "反向提示卡", turn: "接話練習", focus: "聽力問題與解析", goal: "目標與例句", read: "逐句揭示", swap: "替換與跟讀", shadow: "雙速逐句卡", culture: "文化筆記", recap: "逐項回顧" }[x.k] || vis(e, x.visual)} | ${Math.round(x.sec)} 秒 |`).join("\n")}
 
 ${img(e.id + "-scene.svg", "情境插圖")}
 
@@ -889,15 +985,15 @@ ${img(e.id + "-trap.svg", "中文母語者陷阱")}
 
 - **陷阱**：${md(e.trap[0])} → **正確**：${ruby(e.trap[1])}。${md(e.trap[2])}
 
-## 6. 3 秒應答
+## 6. 聽提示，核對答案
 
 ${e.quiz.map(([q, a], i) => `${i + 1}. ${md(q)}　→　**${md(F.plain(a))}**`).join("\n")}
 
 ${e.culture ? `## 7. 文化小筆記\n\n${md(e.culture)}\n` : ""}
 ## 8. 製作備註
 
-- 畫面 16:9、1280×720；字幕不燒進畫面，封裝成 MP4 內三軌可開關字幕（日中對照／中文／日本語），圖卡縮在上方，下方留給播放器字幕。
-- 盲聽段不顯示字幕；其餘每一句日語都配中文旁白翻譯，純聽也能理解。
+- 畫面 16:9、1280×720；字幕不燒進畫面，封裝成 MP4 內三軌可開關字幕（日中對照／中文／日本語），逐句教材直接放在畫面上。
+- 盲聽段不顯示字幕；精讀時提供中文翻譯，重聽時保留連續的日語對話。
 - 對話中林以外的角色音高降 3 個半音，並在中文翻譯前念出角色名稱。
 - 草稿旁白為 Windows 台灣語音（${ZH.voice}）；正式版可由中文講者依第 3 節逐字稿錄製。日語示範定稿前請東京方言母語者審聽，換真人錄音時沿用相同音檔 ID。
 - 本集連動 App 卡片：${e.cards.length ? e.cards.map((c) => "`" + c + "`").join("、") : "無（以本頁音檔練習）"}。
@@ -1031,7 +1127,7 @@ export function readme(list) {
         .join("\n");
   return `# JPN 影音課程系列：總規劃（Series Bible）
 
-> 規劃 plan-v0.5.1　·　共 45 集：發音五十音 5 集、常用句型 10 集、日常會話情境 30 集　·　總片長約 ${Math.round(list.reduce((n, e) => n + e.total, 0) / 60)} 分鐘　·　腳本範本 v4（純聽也完整）
+> 規劃 plan-v0.5.1　·　共 45 集：發音五十音 5 集、常用句型 10 集、日常會話情境 30 集　·　總片長約 ${Math.round(list.reduce((n, e) => n + e.total, 0) / 60)} 分鐘　·　腳本範本 v6（純聽也完整）
 > 本資料夾由 \`scripts/videos/\` 自動產生，請改資料檔再執行 \`npm test\`，不要直接改這裡的 Markdown。
 
 ![15 週上片路線](../../public/video/roadmap.svg)
@@ -1040,50 +1136,44 @@ export function readme(list) {
 
 - **觀眾**：零基礎到 A2 的繁體中文使用者，以赴日旅遊、留學、打工度假、移居者為主（對應 JPN.MD 0.5 首發客群）。
 - **承諾**：每集只教 1–3 個句型，看完立刻能在一個真實情境中開口；**通勤、做家事時只用聽的，也能學完整集**。
-- **和網站的關係**：影片負責「第一次接觸＋示範」，網站負責「複習＋產出」。每集說明欄與片尾都導向 \`#video/集數\`，該頁可逐段播放分鏡、聽每個單字與加碼句、跟讀錄音、把連動卡片加入 FSRS 複習。
+- **和網站的關係**：影片負責「第一次接觸＋示範」，網站負責「複習＋產出」。每集說明欄提供 \`#video/集數\`，該頁可逐段播放分鏡、聽每個單字與加碼句、跟讀錄音、把連動卡片加入 FSRS 複習。
 - **發布**：MP4 只在本機產生（\`videos/\`），不進 GitHub；上傳 YouTube 後把影片 ID 填進 \`scripts/videos/youtube.json\`，網站會改用 youtube-nocookie 嵌入播放。
 
 ## 2. 三個系列
 
 | 系列 | 集數 | 總片長 | 目標 | 主視覺 |
 | --- | --- | --- | --- | --- |
-| ${S.K.name} | 5 | ${dur(sum("K"))} | 聽辨與念出全部假名、拍、促音長音與高低音 | 黑板＋五十音表、舌位口形圖、拍數方塊、音高折線 |
-| ${S.P.name} | 10 | ${dur(sum("P"))} | 以 12 碰撞假人句為主幹，掌握 A1–A2 必備句型 | 句子積木（名詞／助詞／述語配色）、變化表 |
-| ${S.C.name} | 30 | ${dur(sum("C"))} | 6 季 × 5 集的生活情境，從入境到道別 | 情境插圖、對話流程圖、禮貌階梯、單字卡 |
+| ${S.K.name} | 5 | ${dur(sum("K"))} | 聽辨與念出全部假名、拍、促音長音與高低音 | 假名分格卡與五十音表、舌位口形圖、拍數方塊、音高折線 |
+| ${S.P.name} | 10 | ${dur(sum("P"))} | 以 12 個核心句型為主幹，掌握 A1–A2 必備句型 | 句子積木（名詞／助詞／述語配色）、變化表 |
+| ${S.C.name} | 30 | ${dur(sum("C"))} | 6 季 × 5 集的生活情境，從入境到道別 | 角色插畫、對話流程圖、禮貌階梯、單字卡 |
 
 全系列共有 ${count("zh")} 段中文旁白、${count("line") + count("ja")} 段日語示範；每集另有 5 個單字與 4 句實用加碼，合計 ${list.length * 5} 個單字、${list.length * 4} 句加碼句。
 
 ![45 集片長](../../public/video/runtimes.svg)
 
-## 3. 腳本範本 v4 與迭代紀錄
+## 3. 腳本範本 v6 與迭代紀錄
 
-每集 14–16 段，每一段都是「中文旁白＋日語示範」的語音提示序列。段落長度由每段語音的實際秒數累加，所以片長與章節時間可以直接貼到 YouTube。
+每集 ${list[0].seg.length} 段，每一段都是「中文旁白＋日語示範」的語音提示序列。段落長度由每段語音的實際秒數累加，所以片長與章節時間可以直接貼到 YouTube。
 
-| 順序 | 段落 | 聽到的內容 | 畫面 | 學習目的 |
-| --- | --- | --- | --- | --- |
-| 1 | 開場鉤子 | 系列與集數、本集要解決的困境 | 縮圖標題卡 | 說明「這集能幫你什麼」 |
-| 2 | 本集目標 | 每個重點的中文意思＋日語例句 | 標題卡 | 預告 1–3 個句型 |
-| 3 | 盲聽挑戰 | 場景與角色介紹，接著整段日語對話 | 情境插圖、字幕關閉 | 聲音先行：先建立聲音印象 |
-| 4 | 逐句精讀 | 日語 → 角色名＋中文翻譯 → 日語，留跟讀時間 | 情境插圖＋日中字幕 | 每句都有中文，純聽也懂 |
-| 5 | 重點 ×1–3 | 重點、例句、說明，**圖表內容逐格念出** | 圖表或重點卡 | 不看圖也知道圖上寫什麼 |
-| 6 | 替換／辨音 | 日語 → 中文 → 日語 | 圖表 | 骨架不變只換積木 |
-| 7 | 本集單字 | 5 個單字：日語 → 中文 → 日語 | 單字卡 | v4 新增：情境核心詞彙 |
-| 8 | 實用加碼 | 4 句：日語 → 中文 → 使用提示 → 日語 | 加碼卡 | v4 新增：同情境還會說到、聽到的話 |
-| 9 | 中文母語者陷阱 | 常見錯誤 → 正確說法 → 原因 → 再說一次 | ✗／✓ 卡 | 處理繁中母語者最常見的錯 |
-| 10 | 3 秒應答 | 中文題目 → 3 聲倒數 → 日語答案 | 倒數卡 | 提取練習 |
-| 11 | 雙速跟讀 | 0.8 倍速一輪、原速一輪 | 情境插圖＋字幕 | 跟讀 |
-| 12 | 文化小筆記 | 讀空氣與生活規則 | 情境插圖 | 文化 |
-| 13 | 本集總複習 | 重點例句＋中文、5 個單字 | 標題卡 | v4 新增：收尾前再提取一次 |
-| 14 | 收尾與練習 | 導向網站、預告下一集 | 標題卡 | 連到網站與下一集 |
+各系列採用不同次序。下表按首集的時間軸產生，其他各集以各自的分鏡表為準。
+
+| 系列 | 學習次序 |
+| --- | --- |
+${["K", "P", "C"].map((k) => "| " + S[k].name + " | " + [...new Set(list.find((e) => e.s === k).seg.map((x) => (x.k === "key" ? "分解重點" : x.name)))].join(" → ") + " |").join("\n")}
+
+盲聽只顯示角色和進度。精讀先聽日語並猜意思，再看中文，最後跟著念。跟讀第一輪以 0.8 倍速示範，第二輪回到原速並收起中文提示。測驗依答案長度留白，再播放示範。參考來源與設計取捨見[改版筆記](../video-study.md)。
 
 **迭代紀錄**
 
 | 版本 | 做法 | 發現的問題 | 下一版的修正 |
 | --- | --- | --- | --- |
 | v1 | 傳統課堂式：講解 → 例句 → 練習，字幕全程開啟 | 前 60 秒都是講解；觀眾只「看懂」沒有「聽懂」；一集塞 6–8 個句型 | v2：盲聽移到第 3 段，句型上限 3 個 |
-| v2 | 聲音先行＋句型上限 | 練習只有跟讀、沒有提取；測驗題常考沒教過的句子 | v3：加入 3 秒應答與陷阱卡，答案必須出自本集 |
+| v2 | 聲音先行＋句型上限 | 練習只有跟讀、沒有提取；測驗題常考沒教過的句子 | v3：加入限時應答與陷阱卡，答案必須出自本集 |
 | v3 | 11 段固定範本＋自動品質關卡 | **不看螢幕就漏資訊**：中文翻譯、重點說明、圖表、陷阱與題目只在畫面上；兩個角色同一個聲音；內容只夠「會這一句」 | v4：全部改成語音提示，旁白念出所有畫面資訊；角色分音高；加入單字、加碼句與總複習 |
-| v4（現行） | 純聽也完整＋單字＋實用加碼 | 尚待真人錄音與觀眾數據 | 上片後依第 7 節指標調整（列為假設，不當事實） |
+| v4 | 純聽也完整＋單字＋實用加碼 | 盲聽插圖透露台詞，精讀缺少逐句畫面 | 分開聽、看與開口練習 |
+| v5 | 分系列安排次序，逐句教材搭配旅行插畫 | 尚待真人錄音與觀眾數據 | 上片後依第 7 節指標調整（列為假設，不當事實） |
+
+通勤版 v6 新增中文反向回想、換位接話、聽力問題與解析。開車時只需聆聽，不必操作或作答。
 
 **自動品質關卡**（\`npm test\` 會檢查，任何一條不過就無法建置）：
 
@@ -1099,15 +1189,15 @@ export function readme(list) {
 - **配色**：${S.K.name} 朱紅 \`${S.K.color}\`、${S.P.name} 深綠 \`${S.P.color}\`、${S.C.name} 藍 \`${S.C.color}\`；文字 \`#193c40\`、底色 \`#faf9f4\`，與網站一致。
 - **句子積木**：名詞淺綠、助詞紅框、述語深色、修飾黃色。
 - **角色**：主角「林（リン）」固定穿青綠色上衣，來自台灣；人物與店名全部原創虛構。
-- **聲音**：中文旁白為 Windows 內建台灣語音（${ZH.voice}，離線合成）；日語示範為 Open JTalk＋HTS Voice Mei，對話中另一個角色降 3 個半音。最終混音做響度標準化（約 −16 LUFS）。
-- **字幕**：不燒進畫面，以可開關的字幕軌封裝在 MP4 裡：「日中對照」（日語、讀音、中文，預設開啟）、「中文」、「日本語」三軌；盲聽段只標示 🎧。播放器可切換或關閉字幕；畫面下方留白，字幕不會蓋住圖卡。
+- **聲音**：中文旁白為 Windows 內建台灣語音（${ZH.voice}，離線合成）；日語示範為 Open JTalk＋HTS Voice Mei，對話中另一個角色降 3 個半音。最終混音的響度目標是 −16 LUFS，另留出 AAC 壓縮的峰值餘裕。
+- **字幕**：不燒進畫面，以可開關的字幕軌封裝在 MP4 裡：「日中對照」（日語、讀音、中文，預設開啟）、「中文」、「日本語」三軌；盲聽台詞不顯示字幕。畫面已有教材，建議跟讀時關閉字幕。
 
 ## 5. 製作流程
 
 1. **改腳本**：只改 \`scripts/videos/*.mjs\` 的資料（單字與加碼句在 \`extra.mjs\`），執行 \`npm test\` 重新產生插圖與腳本並跑品質關卡（字幕與 YouTube 說明在算圖時直接封裝進 MP4）。
 2. **示範音**：\`python scripts/voice.py\` 以 Open JTalk 產生缺少的 \`public/audio/V*.mp3\`，同時寫入讀音與秒數（\`scripts/videos/readings.json\`）。
 3. **旁白與日語片段**：\`npm run speech\` 合成中文旁白與圖表裡的日語片段到 \`scripts/.cache/videos/audio/\`（不進 Git），秒數寫進 \`scripts/videos/cues.json\`，時間軸跟著更新。
-4. **草稿影片**：\`npm run render -- C01\`（不加參數則全部）逐格算圖、混音並輸出完整的 \`videos/C01 集名.mp4\`：三軌字幕、YouTube 標題與說明（含章節、單字、加碼句、標籤）、MP4 章節與縮圖封面都封裝在同一個檔案裡，\`videos/\` 只放這 45 支 MP4，不進 Git。只改字幕或說明時用 \`npm run render -- --pack\` 重新封裝，不必重算畫面。
+4. **草稿影片**：\`npm run render -- C01\`（不加參數則全部）逐格算圖、混音並輸出完整的 \`videos/C01 集名.mp4\`：三軌字幕、YouTube 標題與說明（含章節、單字、加碼句、標籤）、MP4 章節與縮圖封面都封裝在同一個檔案裡，\`videos/\` 存放 45 支 MP4 與輕量播放清單，不進 Git。只改字幕或說明時用 \`npm run render -- --pack\` 重新封裝，不必重算畫面。
 5. **審訂**：日語示範交給東京方言母語者審聽；想換真人中文旁白時，依各集腳本第 3 節逐字稿錄製。
 6. **上傳 YouTube**：上傳 MP4 後，標題、說明、標籤可從檔案內容複製（檔案內容：\`ffprobe 檔名\`）。YouTube 不會讀取 MP4 內嵌的字幕軌，需要 YouTube 字幕時用 \`npm run render -- --srt C01\` 從 MP4 取出 SRT 上傳。
 7. **連回網站**：把影片 ID 寫進 \`scripts/videos/youtube.json\`（例如 \`{"C01": "影片ID"}\`），推送後網站自動改為嵌入播放。

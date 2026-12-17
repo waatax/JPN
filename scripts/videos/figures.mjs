@@ -74,7 +74,7 @@ export const HIRA = [
   "ばびぶべぼ",
   "ぱぴぷぺぽ",
 ];
-const ROMA = [
+export const ROMA = [
   "a i u e o",
   "ka ki ku ke ko",
   "sa shi su se so",
@@ -855,7 +855,7 @@ export function person(x, y, o = {}) {
       t(x, y + 43, o.label, { size: 24, weight: 700, anchor: "middle" });
   return g;
 }
-const STYLE = {
+export const STYLE = {
   林: { shirt: "#2f7f86" },
   田中: { shirt: "#2b3f66", tie: RED },
   佐藤: { shirt: "#c46d3c", hair: "#5a3a22", long: true },
@@ -1446,42 +1446,215 @@ export const scene = (ep) =>
     ep,
     label: (ep.place === "studio" ? "教學黑板：" : "情境插圖：") + ep.title,
   });
-export function thumb(ep) {
-  const s = SERIES[ep.id[0]];
-  let out = `<g transform="translate(560 120) scale(.56)" opacity=".98">${sceneBody(ep, true)}</g>`;
-  out +=
-    r(0, 0, 600, H, s.color, { rx: 0 }) + r(600, 0, 12, H, "#fff", { rx: 0 });
-  out += t(60, 130, s.name + "  " + ep.id, {
-    size: 34,
-    weight: 700,
-    fill: "#fff",
-  });
-  const words = [...plain(ep.title)],
-    per = 9,
-    lines = [];
-  for (let i = 0; i < words.length; i += per)
-    lines.push(words.slice(i, i + per).join(""));
-  lines.slice(0, 3).forEach(
-    (l, i) =>
-      (out += t(60, 260 + i * 82, l, {
-        size: 60,
-        weight: 800,
-        fill: "#fff",
-      })),
+// 旅行手帳插畫。遠山、街景與列車共用，每站更換前景物件。
+export function postcard(ep, role) {
+  const id = ep.id,
+    ink = "#193450",
+    sun = "#ef6043",
+    cream = "#fff6da",
+    gold = "#ffbf47",
+    jade = "#197c78",
+    box = (x, y, w, h, f, d = 0) => r(x, y, w, h, f, { rx: d }),
+    shape = (d, f) => p(d, f, "none", 0),
+    repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+  const motif = {
+    K01: "あ",
+    K02: "ち",
+    K03: "ぱ",
+    K04: "っ",
+    K05: "ア",
+    P01: "は",
+    P02: "の",
+    P03: "に",
+    P04: "を",
+    P05: "へ",
+    P06: "たい",
+    P07: "て",
+    P08: "贈",
+    P09: "から",
+    P10: "なら",
+    C01: "pass",
+    C02: "ticket",
+    C03: "map",
+    C04: "key",
+    C05: "bag",
+    C06: "cup",
+    C07: "bowl",
+    C08: "bowl",
+    C09: "ticket",
+    C10: "bowl",
+    C11: "bag",
+    C12: "med",
+    C13: "bag",
+    C14: "pass",
+    C15: "mail",
+    C16: "hello",
+    C17: "cup",
+    C18: "phone",
+    C19: "mail",
+    C20: "bag",
+    C21: "key",
+    C22: "pass",
+    C23: "med",
+    C24: "phone",
+    C25: "hello",
+    C26: "pass",
+    C27: "ticket",
+    C28: "phone",
+    C29: "phone",
+    C30: "mail",
+  }[id];
+  const art = {
+    cup:
+      p("M60 -40 Q142 -55 106 2 Q90 27 51 20", "none", cream, 18) +
+      shape("M-88 -52 H86 Q85 72 0 72 Q-85 72 -88 -52", cream) +
+      box(-108, 58, 216, 13, gold, 7) +
+      p(
+        "M-28 -80 q-19 -20 0 -48 M8 -80 q-19 -20 0 -48 M44 -80 q-19 -20 0 -48",
+        "none",
+        cream,
+        8,
+      ) +
+      c(0, 0, 26, sun),
+    bowl:
+      p("M-72 -49 L108 -116 M-72 -40 L115 -86", "none", ink, 8) +
+      c(-38, -30, 42, cream) +
+      c(-38, -30, 22, gold) +
+      box(-40, 51, 80, 18, cream) +
+      shape("M-111 -30 H111 Q88 62 0 62 Q-88 62 -111 -30", sun) +
+      box(-109, -24, 218, 9, cream),
+    bag:
+      p("M-40 -20 V-54 A40 40 0 0 1 40 -54 V-20", "none", ink, 12) +
+      shape("M-73 -41 H73 L91 77 H-91Z", gold) +
+      shape("M-73 -41 L-56 77 H-91Z", sun) +
+      c(6, 13, 29, cream),
+    phone:
+      box(-59, -108, 118, 198, ink, 20) +
+      box(-50, -90, 100, 158, cream, 9) +
+      box(-37, -65, 97, 46, jade, 12) +
+      box(-71, -4, 93, 42, sun, 12) +
+      repeat(3, (i) => c(-47 + i * 22, 17, 5, cream)),
+    mail:
+      box(-105, -59, 210, 134, cream, 8) +
+      p("M-99 -51 L0 21 99 -51", "none", sun, 8) +
+      c(0, 19, 20, sun),
+    key:
+      c(-48, 0, 55, gold) +
+      c(-50, 0, 27, ink) +
+      box(-10, -11, 126, 24, gold) +
+      box(89, 6, 25, 34, gold) +
+      box(53, 6, 18, 25, gold),
+    med:
+      box(-80, -73, 160, 151, cream, 25) +
+      box(-51, -99, 102, 28, ink, 7) +
+      box(-15, -45, 30, 96, sun) +
+      box(-48, -12, 96, 30, sun),
+    ticket:
+      box(-110, -60, 220, 140, gold, 14) +
+      box(-110, -35, 220, 25, ink) +
+      box(-91, 13, 80, 12, ink) +
+      c(68, 35, 25, cream),
+    map:
+      shape(
+        "M-97 -54 L-32 -77 L35 -50 L98 -78 V55 L35 82 L-32 55 L-97 81Z",
+        cream,
+      ) +
+      shape("M-32 -77 L35 -50 V82 L-32 55Z", "#aad5c2") +
+      shape("M0 40 Q-97 -70 0 -82 Q97 -70 0 40", sun) +
+      c(0, -40, 19, cream),
+    pass:
+      box(-71, -105, 142, 189, ink, 11) +
+      box(-62, -101, 3, 181, gold) +
+      c(0, -23, 39, gold) +
+      p("M-39 -23 H39 M0 -62 Q-35 -23 0 16 Q35 -23 0 -62", "none", ink, 4) +
+      box(-35, 42, 70, 7, gold),
+    hello:
+      box(-109, -65, 218, 122, cream, 36) +
+      shape("M30 49 L73 84 66 40", cream) +
+      repeat(3, (i) => c(-46 + i * 46, -4, 12, sun)),
+  };
+  return (
+    `<defs><clipPath id="window"><circle cx="240" cy="240" r="236"/></clipPath></defs><g clip-path="url(#window)">` +
+    box(0, 0, 480, 480, "#9edbd8") +
+    c(315, 133, 79, sun) +
+    box(24, 99, 144, 12, cream, 6) +
+    box(90, 78, 114, 13, cream, 7) +
+    box(362, 153, 99, 10, cream, 5) +
+    shape("M-30 293 L172 122 H203 L423 293", "#4077a1") +
+    shape(
+      "M109 176 L172 122 H203 L280 181 L225 164 211 188 180 155 162 176 151 161",
+      cream,
+    ) +
+    shape("M0 219 Q104 269 194 231 T480 191 V310 H0", jade) +
+    repeat(14, (i) => {
+      let h = 22 + ((i * 17) % 65);
+      return (
+        box(i * 37, 298 - h, 34, h, i % 2 ? "#5fae9e" : "#368a89") +
+        box(i * 37 + 8, 305 - h, 8, 9, cream)
+      );
+    }) +
+    box(0, 311, 480, 175, ink) +
+    box(0, 281, 480, 55, cream) +
+    box(0, 320, 480, 9, sun) +
+    repeat(11, (i) => box(i * 47, 289, 37, 23, ink, 4)) +
+    p("M0 261 H480 M71 237 V349 M421 237 V349", "none", ink, 4) +
+    shape("M0 360 Q130 300 243 449 L265 480 H0", jade) +
+    shape("M480 336 Q371 350 240 480 H480", "#206363") +
+    repeat(14, (i) =>
+      c(i % 2 ? 38 + i * 10 : 440 - i * 9, 362 + i * 10, 5 + (i % 4), gold),
+    ) +
+    (role
+      ? '<g clip-path="url(#window)">' +
+        person(240, 598, {
+          ...STYLE[role],
+          scale: 1.26,
+          phone: ep.place === "phone",
+        }) +
+        "</g>"
+      : '<g transform="translate(244 336) rotate(-10)">' +
+        (art[motif] ||
+          c(0, -15, 111, cream) +
+            t(0, 18, motif, {
+              size: motif.length > 1 ? 76 : 108,
+              anchor: "middle",
+              weight: 800,
+              fill: ink,
+            })) +
+        "</g>") +
+    "</g>"
   );
-  out +=
-    r(60, 520, Math.min(480, wide(ep.ja) * 44 + 50), 74, "#fff", { rx: 37 }) +
-    t(85, 571, ep.ja, {
-      size: fit(ep.ja, 430, 44),
+}
+export function thumb(ep) {
+  const s = SERIES[ep.id[0]],
+    [title, sub] = ep.title.split("："),
+    ink = "#193450";
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="${FONT}" role="img" aria-label="${esc(ep.title)}">` +
+    r(0, 0, W, H, "#fff9eb", { rx: 0 }) +
+    r(0, 0, 18, H, s.color, { rx: 0 }) +
+    c(93, 89, 18, "#ef6043") +
+    t(130, 100, "東京日語散步   /   " + s.name + "   " + ep.id, {
+      size: 30,
+      fill: ink,
       weight: 700,
+    }) +
+    '<g transform="translate(730 88) scale(1.08)">' +
+    postcard(ep) +
+    "</g>" +
+    t(73, 290, title, { size: fit(title, 642, 88), weight: 800, fill: ink }) +
+    t(77, 383, sub || ep.key[0][1], {
+      size: fit(sub || ep.key[0][1], 620, 41),
+      weight: 600,
       fill: s.color,
-      extra: ' lang="ja"',
-    });
-  out += t(60, 660, ep.level + "・中文講解・日語示範", {
-    size: 26,
-    fill: "#fff",
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc("縮圖：" + ep.title)}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="${s.soft}"/>${out}</svg>`;
+    }) +
+    r(78, 446, 90, 7, "#ef6043") +
+    t(75, 545, ep.ja, { size: fit(ep.ja, 635, 56), weight: 700, fill: ink }) +
+    t(77, 651, ep.level + "     /     中文講解   ·   日語跟讀", {
+      size: 25,
+      fill: "#495d68",
+    }) +
+    "</svg>"
+  );
 }
 const wrapText = (s, x, y, width, size, o = {}, max = 4) => {
   const chars = [...plain(s)],
@@ -1621,7 +1794,7 @@ export function quizCard(ep) {
       anchor: "middle",
     }) +
     t(1130, 500, "秒內說出口", { size: 22, anchor: "middle", fill: MUTE });
-  return frame(out, { title: "3 秒應答：看中文，說日語", ep });
+  return frame(out, { title: "聽中文提示，核對日語答案", ep });
 }
 export function runtimeChart(ep, segs) {
   const total = segs.reduce((n, s) => n + s.sec, 0),
@@ -1640,6 +1813,9 @@ export function runtimeChart(ep, segs) {
       words: "#3a8f5a",
       more: "#b8422e",
       recap: "#6b5b95",
+      recall: "#284e69",
+      turn: "#98613b",
+      focus: "#1c6754",
     };
   let x = 80,
     out = "",
@@ -1663,7 +1839,7 @@ export function runtimeChart(ep, segs) {
   ];
   legend.forEach(([k, name], i) => {
     const lx = 80 + (i % 4) * 280,
-      ly = 450 + Math.floor(i / 4) * 54;
+      ly = 425 + Math.floor(i / 4) * 52;
     out +=
       r(lx, ly - 22, 26, 26, colors[k], { rx: 6 }) +
       t(lx + 40, ly, name, { size: 24 });
@@ -1714,7 +1890,7 @@ export function roadmap(order, eps) {
 export function runtimes(eps, secs) {
   const max = Math.max(...secs),
     bw = 1120 / eps.length;
-  let out = [0, 120, 240, 360, 480, 600]
+  let out = [0, 120, 240, 360, 480, 600, 720, 840, 960, 1080, 1200]
     .filter((v) => v <= max + 60)
     .map(
       (v) =>

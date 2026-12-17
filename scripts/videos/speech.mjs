@@ -63,7 +63,11 @@ run("ja", ja, process.env.PYTHON || "python", [abs("scripts/videos/ja.py")]);
 
 for (const c of missing) {
   const { rate, samples } = readWav(`${RAW}/${c.id}.wav`);
-  writeWav(`${CLIP}/${c.id}.wav`, tidy(resample(samples, rate, RATE)));
+  const processed = tidy(resample(samples, rate, RATE));
+  if (!processed.length) throw Error("空白語音 " + c.id);
+  writeWav(`${CLIP}/${c.id}.wav`, processed);
+  if (fs.statSync(`${CLIP}/${c.id}.wav`).size === 44 + processed.length * 2)
+    fs.unlinkSync(`${RAW}/${c.id}.wav`);
 }
 const times = {};
 for (const id of [...want.keys()].sort()) {

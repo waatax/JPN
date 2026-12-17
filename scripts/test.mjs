@@ -30,6 +30,8 @@ test("punctuation and width normalization", () =>
 test("every video line has audio, reading and timing", () => {
   const v = JSON.parse(fs.readFileSync("src/videos.json"));
   assert.equal(v.episodes.length, 45);
+  assert.equal(new Set(v.episodes.map((e) => e.youtube)).size, 45);
+  for (const e of v.episodes) assert.match(e.youtube, /^[-\w]{11}$/, e.id);
   const narration = JSON.parse(fs.readFileSync("scripts/videos/cues.json"));
   for (const e of v.episodes) {
     const by = new Set(e.lines.map((l) => l.id));
@@ -89,5 +91,78 @@ test("vocabulary flashcards have Japanese, Chinese and drill audio", () => {
       assert(w.at > last && w.at < t.dur, t.file + " " + w.id);
       last = w.at;
     }
+  }
+});
+
+test("all lesson frames cover the soundtrack and blind listening hides the script", async () => {
+  const { build, episodes } = await import("./videos/index.mjs");
+  const { slides } = await import("./videos/slides.mjs");
+  for (const ep of episodes) {
+    const e = build(ep),
+      frames = slides(e);
+    assert.ok(
+      frames.every((f) => f.dur > 0),
+      e.id,
+    );
+    assert.ok(
+      Math.abs(frames.reduce((sum, f) => sum + f.dur, 0) - e.total) < 0.001,
+      e.id,
+    );
+    const pos = (k) => e.seg.findIndex((x) => x.k === k);
+    assert.ok(pos("shadow") < pos("quiz"));
+    assert.ok(
+      e.s === "K"
+        ? pos("key") < pos("blind")
+        : e.s === "P"
+          ? pos("key") < pos("read")
+          : pos("blind") < pos("words"),
+    );
+    const blind = e.seg[pos("blind")];
+    for (const f of frames.filter(
+      (f) => f.at >= blind.at && f.at < blind.at + blind.sec - 0.001,
+    )) {
+      // The spoken setup displays the lesson title, which can contain kana.
+      const screen =
+        f.at < blind.cues.find((c) => c.t === "line").at
+          ? f.svg.replace(e.title, "")
+          : f.svg;
+      assert.ok(!/[ぁ-ゖァ-ヺ]/.test(screen), e.id);
+    }
+  }
+});
+
+test("commute lessons give distinct spoken questions and replay the matching line", async () => {
+  const { episodes, build, timeline } = await import("./videos/index.mjs");
+  const { listening } = await import("./videos/listening.mjs");
+  assert.equal(
+    new Set(Object.values(listening).map((q) => q[0])).size,
+    episodes.length,
+  );
+  for (const ep of episodes) {
+    const e = build(ep);
+    const section = (k) => e.seg.find((s) => s.k === k).cues;
+    const focus = section("focus");
+    const [question, i, answer] = listening[e.id];
+    assert.equal(focus[1].text, question);
+    assert.equal(focus.at(-2).text, answer);
+    assert.equal(focus.at(-1).id, e.all.filter((l) => l.kind === "line")[i].id);
+    assert.equal(focus.filter((c) => c.subs === false).length, e.lines.length);
+    assert.equal(
+      new Set(
+        section("recall")
+          .filter((c) => c.t === "line")
+          .map((c) => c.id),
+      ).size,
+      8,
+    );
+    assert.ok(section("turn").some((c) => c.pause >= 3));
+    assert.ok(
+      timeline(e).every((c) => c.dur > 0 && c.pause >= 0 && c.pause <= 7),
+    );
+    assert.ok(
+      section("quiz")
+        .filter((c) => c.t === "count")
+        .every((c) => c.dur >= 3 && c.dur <= 7),
+    );
   }
 });

@@ -33,7 +33,7 @@ const eps = videos.episodes,
     videos.order.flatMap((w, i) => w.map((id) => [id, i + 1])),
   );
 const time = (s: number) =>
-  Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+  Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 let current: HTMLAudioElement | undefined;
 function speak(text: string, lang: string, rate = 1) {
   return new Promise<boolean>((done) => {
@@ -64,39 +64,96 @@ function say(l: Line, rate = 1) {
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const playlist = "PLV2uN8Qqm-Cw";
+const course = videos.order.flat().map((id) => eps.find((e) => e.id === id)!);
+function lastLesson() {
+  try {
+    return course.find((e) => e.id === localStorage.getItem("jpn.lastVideo"));
+  } catch {
+    return undefined;
+  }
+}
 export function VideoList() {
-  const [pick, set] = useState("week");
-  const list =
-    pick === "week"
-      ? videos.order.flat().map((id) => eps.find((e) => e.id === id)!)
-      : eps.filter((e) => e.id[0] === pick);
+  const [pick, set] = useState("week"),
+    [query, search] = useState("");
+  const last = lastLesson();
+  const term = query.trim().normalize("NFKC").toLowerCase();
+  const list = course.filter(
+    (e) =>
+      (pick === "week" || e.id[0] === pick) &&
+      [e.id, e.title, e.ja, e.hook, ...e.lines.flatMap((l) => [l.ja, l.zh])]
+        .join(" ")
+        .normalize("NFKC")
+        .toLowerCase()
+        .includes(term),
+  );
   return (
     <>
-      <h1>影音課程</h1>
-      <p>
-        發音五十音 5 集、常用句型 10 集、日常會話 30
-        集。全程中文講解＋日語示範，不看畫面也能學完整集；每集另有 5 個單字與 4
-        句實用加碼。這裡可以逐段播放、跟讀錄音，並把句子加入複習。影片上架
-        YouTube 後，這裡會直接嵌入播放。
-      </p>
-      <img
-        className="figure"
-        src="./video/roadmap.svg"
-        alt="15 週上片路線：每週 3 集，先五十音，再句型與會話交錯"
-        loading="lazy"
-      />
-      <div className="row" role="group" aria-label="排序">
-        {[
-          ["week", "依上片順序"],
-          ["K", series.K.name],
-          ["P", series.P.name],
-          ["C", series.C.name],
-        ].map(([k, t]) => (
-          <button key={k} aria-pressed={pick === k} onClick={() => set(k)}>
-            {t}
-          </button>
-        ))}
+      <div className="course-title">
+        <div>
+          <small className="eyebrow">WL 學習頻道　 /　15 週・45 集</small>
+          <h1>影音課程</h1>
+        </div>
+        <div>
+          <a className="btn primary" href={"#video/" + (last?.id || "K01")}>
+            {last ? "上次開啟 · " + last.id : "從 K01 開始"} →
+          </a>
+          <a
+            className="btn"
+            target="_blank"
+            rel="noopener"
+            href={"https://www.youtube.com/playlist?list=" + playlist}
+          >
+            YouTube 播放清單 ↗
+          </a>
+        </div>
       </div>
+      <div className="course-tools">
+        <div className="row" role="group" aria-label="課程分類">
+          {[
+            ["week", "全部"],
+            ["K", "五十音"],
+            ["P", "句型"],
+            ["C", "會話"],
+          ].map(([k, t]) => (
+            <button key={k} aria-pressed={pick === k} onClick={() => set(k)}>
+              {t}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          value={query}
+          aria-label="搜尋課程"
+          placeholder="搜尋集數、情境或日文例句"
+          onChange={(ev) => search(ev.target.value)}
+        />
+      </div>
+      <div className="course-title">
+        <small role="status">依學習順序排列 · {list.length} 集</small>
+        <details className="course-map">
+          <summary>15 週學習地圖</summary>
+          <img
+            className="figure"
+            src="./video/roadmap.svg"
+            alt="每週三集，從五十音到日常會話"
+            loading="lazy"
+          />
+        </details>
+      </div>
+      {!list.length && (
+        <p>
+          找不到符合的課程。{" "}
+          <button
+            onClick={() => {
+              search("");
+              set("week");
+            }}
+          >
+            清除篩選
+          </button>
+        </p>
+      )}
       <div className="episodes">
         {list.map((e) => (
           <a
@@ -107,8 +164,7 @@ export function VideoList() {
           >
             <img src={"./video/" + e.id + "-thumb.svg"} alt="" loading="lazy" />
             <small>
-              {e.id}　{series[e.id[0]].short}　·　{time(e.total)}　·　第{" "}
-              {week[e.id]} 週{e.youtube ? "　·　▶ YouTube" : ""}
+              {e.id} · 第 {week[e.id]} 週 · {time(e.total)}
             </small>
             <b>{e.title}</b>
             <span lang="ja">{e.ja}</span>
@@ -147,7 +203,7 @@ function script(cues: Cue[], by: Record<string, Line>) {
       c.t === "line"
         ? "🎌 " + (by[c.id!]?.ja || "")
         : c.t === "count"
-          ? "⏱ 3 秒，換你說"
+          ? "稍後聽示範"
           : (c.t === "ja" && !c.show ? "🎌 " : "🗣 ") + (c.show || c.text);
     if (out.at(-1) !== text) out.push(text);
   }
@@ -164,10 +220,16 @@ export function Episode({
   const e = eps.find((x) => x.id === id),
     [seg, setSeg] = useState<Seg[] | null>(null),
     [on, play] = useState(-1),
+    [cue, jump] = useState({ at: 0, version: 0 }),
+    player = useRef<HTMLIFrameElement>(null),
     [voices, setVoices] = useState(true),
     token = useRef(0),
     refs = useRef<(HTMLElement | null)[]>([]);
   useEffect(() => {
+    if (e)
+      try {
+        localStorage.setItem("jpn.lastVideo", e.id);
+      } catch {}
     setSeg(null);
     fetch("./video/" + id + ".json")
       .then((r) => r.json())
@@ -184,9 +246,12 @@ export function Episode({
   }, [id]);
   if (!e) return <a href="#video">← 影音課程</a>;
   const by = Object.fromEntries(e.lines.map((l) => [l.id, l])),
-    n = eps.indexOf(e);
+    n = course.indexOf(e);
   async function auto(from: number) {
     if (!seg) return;
+    if (player.current) jump({ at: 0, version: 0 });
+    if (player.current && cue.version === 0)
+      player.current.src = player.current.src;
     const my = ++token.current;
     for (let i = from; i < seg.length && my === token.current; i++) {
       play(i);
@@ -194,7 +259,7 @@ export function Episode({
       for (const c of seg[i].cues) {
         if (my !== token.current) return;
         if (c.t === "line" && c.id) await say(by[c.id], c.rate || 1);
-        else if (c.t === "count") await wait(3000);
+        else if (c.t === "count") await wait(c.dur * 1000);
         else if (
           !voices ||
           !(await speak(c.say || c.text, c.t === "zh" ? "zh" : "ja"))
@@ -232,10 +297,12 @@ export function Episode({
                 ? "實用加碼卡"
                 : v.includes("trap")
                   ? "中文母語者陷阱卡"
-                  : "3 秒應答卡");
+                  : "聽力應答卡");
   return (
     <>
-      <a href="#video">← 影音課程</a>
+      <a className="watch-link back-course" href="#video">
+        ← 影音課程
+      </a>
       <small className="eyebrow">
         {e.id}　/　{series[e.id[0]].name}　/　{e.level}
         {e.arc ? "　/　" + e.arc : ""}　/　約 {time(e.total)}
@@ -244,18 +311,66 @@ export function Episode({
         {e.title} <span lang="ja">{e.ja}</span>
       </h1>
       {e.youtube ? (
-        <iframe
-          className="figure"
-          src={"https://www.youtube-nocookie.com/embed/" + e.youtube}
-          title={e.title}
-          allow="encrypted-media; picture-in-picture"
-          allowFullScreen
-        />
+        <div className="watch">
+          <div>
+            <iframe
+              key={cue.version}
+              ref={player}
+              className="figure"
+              src={
+                "https://www.youtube-nocookie.com/embed/" +
+                e.youtube +
+                "?playsinline=1" +
+                (cue.version ? "&start=" + cue.at + "&autoplay=1" : "")
+              }
+              title={e.title}
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+            <a
+              className="watch-link"
+              target="_blank"
+              rel="noopener"
+              href={
+                "https://www.youtube.com/watch?v=" +
+                e.youtube +
+                "&list=" +
+                playlist +
+                "&t=" +
+                cue.at +
+                "s"
+              }
+            >
+              在 YouTube 開啟本集 ↗
+            </a>
+          </div>
+          {seg?.length ? (
+            <div className="chapters">
+              <h2>跳至章節</h2>
+              <div>
+                {seg.map((s, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      halt();
+                      jump({ at: Math.floor(s.at), version: cue.version + 1 });
+                      player.current?.scrollIntoView({ block: "nearest" });
+                    }}
+                  >
+                    <span>{time(Math.floor(s.at))}</span>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <img
           className="figure"
           src={"./video/" + e.id + "-thumb.svg"}
-          alt={"縮圖：" + e.title}
+          alt={e.title}
         />
       )}
       <p>{e.hook}</p>
@@ -280,11 +395,22 @@ export function Episode({
             練習本集句子 · {e.cards.length}
           </button>
         )}
-        <a className="btn" href={"#video/" + eps[(n + 1) % eps.length].id}>
-          下一集 →
-        </a>
+        {n > 0 && (
+          <a className="btn" href={"#video/" + course[n - 1].id}>
+            ← 上一集
+          </a>
+        )}
+        {n < course.length - 1 ? (
+          <a className="btn" href={"#video/" + course[n + 1].id}>
+            下一集 · {course[n + 1].id} →
+          </a>
+        ) : (
+          <a className="btn" href="#video">
+            回課程列表
+          </a>
+        )}
       </div>
-      <label className="row">
+      <label className="voice-switch">
         <input
           type="checkbox"
           checked={voices}
@@ -296,10 +422,13 @@ export function Episode({
         <small>
           {e.youtube
             ? "影片已上架；下方為分鏡與練習。"
-            : "影片製作中。下方分鏡與正式影片使用同一份腳本，示範音為 Open JTalk 合成。"}
+            : "下方分鏡與通勤版影片使用同一份腳本，示範音為 Open JTalk 合成。"}
         </small>
       </p>
       {!seg && <p>載入分鏡中…</p>}
+      {seg?.length === 0 && (
+        <p role="status">目前無法載入分鏡，請確認連線後重新整理。</p>
+      )}
       {seg?.map((s, i) => {
         const lines = [
           ...new Set(
@@ -320,8 +449,16 @@ export function Episode({
             </small>
             <img
               className="figure"
-              src={"./video/" + visual(s.visual)}
-              alt={alt(s.visual)}
+              src={
+                ["blind", "focus", "turn", "recall"].includes(s.k)
+                  ? "./video/listen.svg"
+                  : "./video/" + visual(s.visual)
+              }
+              alt={
+                ["blind", "focus", "turn", "recall"].includes(s.k)
+                  ? "只聽聲音，試著猜出意思"
+                  : alt(s.visual)
+              }
               loading="lazy"
             />
             {s.big && (
@@ -350,7 +487,9 @@ export function Episode({
               </ol>
             ) : (
               lines.length > 0 && (
-                <details open={s.k !== "blind"}>
+                <details
+                  open={!["blind", "focus", "turn", "recall"].includes(s.k)}
+                >
                   <summary>
                     {s.k === "blind"
                       ? "先聽再看：顯示台詞"

@@ -1,15 +1,17 @@
 // 本機影片算圖：語音提示時間軸 → 1280×720 畫格（Chrome）＋中日混音（Node）→ MP4（ffmpeg）
 // 用法：npm run render -- [集數…]          算圖並封裝
+//       npm run render -- --remix [集數…]  沿用畫面，以原始語音重新混音（時間軸須一致）
 //       npm run render -- --pack [集數…]   只重新封裝字幕與說明（沿用現有 MP4 的畫面與聲音）
 //       npm run render -- --srt [集數…]    從 MP4 取出三軌 SRT 到 scripts/.cache/videos/srt/（上傳 YouTube 用）
 // 先執行 python scripts/voice.py 與 npm run speech，讓示範音、中文旁白、日語片段都備齊。
 // 輸出 videos/<集數> <集名>.mp4：字幕不燒進畫面，三軌可開關字幕（日中對照／中文／日本語）、
 // YouTube 標題與說明（含章節、單字、加碼句、標籤）、MP4 章節與縮圖封面都封裝在同一個檔案。此資料夾不進 Git。
 import fs from "node:fs";
+import { checkPlayback } from "./videos/validate.mjs";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 import { episodes, build, timeline, srt, youtube } from "./videos/index.mjs";
-import { FONT, SERIES, esc } from "./videos/figures.mjs";
+import { slides, raster } from "./videos/slides.mjs";
 import { readWav, writeWav, tidy, RATE } from "./videos/wav.mjs";
 
 const args = process.argv.slice(2),
@@ -58,55 +60,6 @@ if (mode === "render")
         );
     }
 
-const visual = (e, v) =>
-  v === "thumb" ? e.id + "-thumb.svg" : v === "scene" ? e.id + "-scene.svg" : v;
-const svg = (f) => fs.readFileSync("public/video/" + f, "utf8");
-const css = `*{margin:0;box-sizing:border-box}body{width:1280px;height:720px;position:relative;overflow:hidden;font-family:${FONT};background:#faf9f4}
-.v{position:absolute;inset:0}.v svg{width:1280px;height:720px}.v.card{display:flex;justify-content:center}.v.card svg{width:1024px;height:576px}
-.chip{position:absolute;right:24px;top:100px;padding:6px 16px;border-radius:20px;color:#fff;font-size:22px;font-weight:700}
-.sub{position:absolute;left:60px;right:60px;bottom:30px;padding:14px 28px;border-radius:18px;background:rgba(25,60,64,.92);color:#fff;text-align:center}
-.ja{font-size:42px;font-weight:700}.kana{font-size:21px;color:#cfe0d8;margin-top:2px}.zh{font-size:28px;margin-top:6px;color:#fde9b8}
-.say{font-size:28px;line-height:1.45}.ear{font-size:30px;font-weight:700}.quiz{font-size:38px;font-weight:700}.n{font-size:72px;font-weight:800;color:#fde9b8;line-height:1}
-.role{display:inline-block;font-size:20px;padding:2px 12px;border-radius:12px;background:#fde9b8;color:#193c40;margin-bottom:6px}`;
-function html(e, st) {
-  const c = SERIES[e.s].color;
-  // 字幕不燒進畫面（改成 MP4 內可開關的字幕軌）；畫面只留盲聽提示與 3 秒倒數
-  let sub = "";
-  if (st.line && st.subs === false)
-    sub = `<div class="ear">🎧 盲聽：只用耳朵聽</div>`;
-  else if (st.n)
-    sub = `<div class="quiz">${esc(st.quiz)}</div><div class="n">${st.n}</div>`;
-  // 圖卡縮在畫面上半，下方留給播放器顯示的字幕，字幕不會蓋住圖卡
-  const card = st.visual !== "thumb" && st.visual !== "scene";
-  return `<!doctype html><meta charset="utf-8"><style>${css}</style><div class="v${card ? " card" : ""}">${svg(visual(e, st.visual))}</div><div class="chip" style="background:${c}">${esc(st.name)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}`;
-}
-// 時間軸 → 「畫面狀態 × 秒數」：每個語音提示一個狀態，停頓期間保留字幕
-function states(e) {
-  const tl = timeline(e),
-    out = [];
-  for (const x of e.seg) {
-    const base = { visual: x.visual, name: x.name },
-      cues = tl.filter((c) => c.seg === x),
-      end = x.at + x.sec;
-    let at = x.at;
-    const push = (to, st) =>
-      to - at > 0.02 && (out.push({ ...base, ...st, dur: to - at }), (at = to));
-    cues.forEach((c, i) => {
-      push(c.at, {});
-      const to = Math.min(cues[i + 1]?.at ?? end, end);
-      if (c.t === "count")
-        for (let n = 3; n > 0; n--)
-          push(n > 1 ? c.at + 4 - n : to, { quiz: c.text, n });
-      else if (c.line)
-        push(to, { line: c.line, subs: c.t === "line" ? c.subs : true });
-      else if (c.show) push(to, { say: c.show });
-      else if (c.t === "ja") push(to, { ja: c.text, zh: c.zh || "" });
-      else push(to, { say: c.quiz || c.text });
-    });
-    push(end, {});
-  }
-  return out;
-}
 // 示範音：mp3 解碼成 24 kHz 單聲道（需要時做 0.8 倍速），音量與旁白一致
 const decoded = new Map();
 function lineAudio(id, rate = 1) {
@@ -145,17 +98,7 @@ function mix(e, file) {
     };
   for (const c of timeline(e)) {
     if (c.t === "line") put(lineAudio(c.id, c.rate || 1), c.at);
-    else if (c.t === "count")
-      for (let k = 0; k < 3; k++) {
-        const n = Math.round(RATE * 0.12),
-          beep = new Float32Array(n);
-        for (let i = 0; i < n; i++)
-          beep[i] =
-            0.18 *
-            Math.sin((2 * Math.PI * (k === 2 ? 1320 : 880) * i) / RATE) *
-            Math.min(1, i / 200, (n - i) / 400);
-        put(beep, c.at + k);
-      }
+    else if (c.t === "count") continue;
     else put(readWav(`${CLIPS}/${c.id}.wav`).samples, c.at);
   }
   for (let i = 0; i < buf.length; i++)
@@ -237,11 +180,51 @@ function pack(e, raw, thumb, dir) {
     "+faststart",
     tmp,
   ]);
-  for (const f of existing(e)) fs.rmSync(f);
+
+  // 在取代既有檔案前驗證新片，不產生第二份長期存檔。
+  const info = JSON.parse(
+    execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_streams", "-show_chapters", "-of", "json", tmp],
+      { encoding: "utf8" },
+    ),
+  );
+  const [v, a] = info.streams;
+  if (
+    v.width !== 1280 ||
+    v.height !== 720 ||
+    v.codec_name !== "h264" ||
+    a.codec_name !== "aac" ||
+    !(
+      Math.abs(+v.duration - e.total) < 0.05 &&
+      Math.abs(+a.duration - e.total) < 0.05
+    ) ||
+    info.streams.filter((t) => t.codec_name === "mov_text" && +t.nb_frames > 10)
+      .length !== 3 ||
+    !info.streams.some((t) => t.disposition.attached_pic) ||
+    info.chapters.length !== e.seg.length ||
+    info.chapters.some(
+      (ch, i) =>
+        ch.tags.title !== e.seg[i].name ||
+        Math.abs(+ch.start_time - e.seg[i].at) > 0.02,
+    )
+  )
+    throw Error(e.id + " 影音軌或章節驗證失敗");
+  checkPlayback(tmp);
   fs.renameSync(tmp, out);
   return out;
 }
 
+const voiceOptions = [
+  "-af",
+  "loudnorm=I=-16:TP=-4.5:LRA=11",
+  "-ar",
+  "48000",
+  "-c:a",
+  "aac",
+  "-b:a",
+  "80k",
+];
 fs.mkdirSync(OUT, { recursive: true });
 if (mode === "srt") {
   for (const e of list) {
@@ -265,24 +248,42 @@ if (mode === "srt") {
   }
   process.exit(0);
 }
-if (mode === "pack") {
+if (mode === "pack" || args.includes("--remix")) {
   for (const e of list) {
     const [mp4] = existing(e);
     if (!mp4) fail(`${e.id} 還沒有 MP4，請先 npm run render -- ${e.id}`);
     const dir = `${WORK}/${e.id}`;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
-    ff([
-      "-i",
-      mp4,
-      "-map",
-      "0:v:0",
-      "-map",
-      "0:a:0",
-      "-c",
-      "copy",
-      `${dir}/raw.mp4`,
-    ]);
+    if (args.includes("--remix")) {
+      mix(e, dir + "/mix.wav");
+      decoded.clear();
+      ff([
+        "-i",
+        mp4,
+        "-i",
+        dir + "/mix.wav",
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "copy",
+        ...voiceOptions,
+        dir + "/raw.mp4",
+      ]);
+    } else
+      ff([
+        "-i",
+        mp4,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c",
+        "copy",
+        `${dir}/raw.mp4`,
+      ]);
     ff(["-i", mp4, "-map", "0:v:1", "-c", "copy", `${dir}/thumb.png`]);
     console.log(pack(e, `${dir}/raw.mp4`, `${dir}/thumb.png`, dir));
     fs.rmSync(dir, { recursive: true, force: true });
@@ -299,23 +300,27 @@ try {
       dir = `${WORK}/${e.id}`;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
-    await page.setContent(
-      `<!doctype html><meta charset="utf-8"><style>${css}</style><div class="v">${svg(e.id + "-thumb.svg")}</div>`,
+    await raster(
+      page,
+      fs.readFileSync("public/video/" + e.id + "-thumb.svg", "utf8"),
+      dir + "/thumb.png",
     );
-    await page.screenshot({ path: `${dir}/thumb.png` });
     const seen = new Map(),
       concat = [];
-    for (const st of states(e)) {
-      const key = html(e, st);
-      if (!seen.has(key)) {
-        const f = `f${String(seen.size).padStart(4, "0")}.png`;
-        await page.setContent(key);
-        await page.screenshot({ path: `${dir}/${f}` });
-        seen.set(key, f);
+    for (const { svg, dur } of slides(e)) {
+      if (!seen.has(svg)) {
+        const f = "f" + seen.size + ".png";
+        await raster(page, svg, dir + "/" + f);
+        seen.set(svg, f);
       }
-      concat.push(`file '${seen.get(key)}'\nduration ${st.dur.toFixed(3)}`);
+      concat.push(
+        "file '" +
+          seen.get(svg) +
+          "'\noption framerate 100\nduration " +
+          dur.toFixed(3),
+      );
     }
-    concat.push(concat.at(-1).split("\n")[0]);
+    concat.push(concat.at(-1).split("duration")[0]);
     fs.writeFileSync(`${dir}/frames.txt`, concat.join("\n"));
     mix(e, `${dir}/mix.wav`);
     decoded.clear();
@@ -332,24 +337,25 @@ try {
       "0:v",
       "-map",
       "1:a",
-      "-r",
-      "30",
+      "-fps_mode",
+      "vfr",
+      "-bf",
+      "0",
+      "-crf",
+      "19",
+      "-preset",
+      "veryfast",
+      "-threads",
+      "3",
       "-c:v",
       "libx264",
       "-tune",
       "stillimage",
       "-pix_fmt",
       "yuv420p",
-      "-af",
-      "loudnorm=I=-16:TP=-1.5:LRA=11",
-      "-ar",
-      "48000",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "160k",
+      ...voiceOptions,
       "-t",
-      String(e.total),
+      String(e.total + 0.01),
       `${dir}/raw.mp4`,
     ]);
     const out = pack(e, `${dir}/raw.mp4`, `${dir}/thumb.png`, dir);

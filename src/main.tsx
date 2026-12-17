@@ -254,6 +254,10 @@ function App({ initialState }: { initialState: State }) {
                 </small>
               </div>
             </div>
+            <a className="course-entry" href="#video">
+              <b>▶　日語影音課程</b>
+              <span>五十音到日常會話 · 45 集 →</span>
+            </a>
             <div className="heading">
               <h2>今日練習</h2>
               <small>已練 {todayCount} 題</small>
