@@ -320,7 +320,14 @@ export function Workshop({
           </section>
         </>
       )}
-      {tab === "檢定小測" && <Quiz />}
+      {tab === "檢定小測" && (
+        <>
+          <a className="course-entry" href="#exam">
+            前往日檢備考室 · 分級課程與模考 →
+          </a>
+          <Quiz />
+        </>
+      )}
       {tab === "日語教練" && <Coach />}
       {tab === "四季課綱" &&
         data.guide.map(([w, t, d, g]) => (

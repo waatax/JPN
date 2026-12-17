@@ -166,3 +166,107 @@ test("commute lessons give distinct spoken questions and replay the matching lin
     );
   }
 });
+import { banks, part, paper, times } from "../src/jlpt.ts";
+import { nativeBanks } from "../src/native.ts";
+test("exam banks, audio and non-overlapping papers", () => {
+  const seen = new Set();
+  for (const [i, bank] of [...banks, ...nativeBanks].entries()) {
+    assert.equal(bank.length, i < 5 ? 52 : 36);
+    for (const q of bank) {
+      assert(!seen.has(q.id));
+      seen.add(q.id);
+      assert(q.prompt && q.why && q.options.every(Boolean), q.id);
+      assert.equal(new Set(q.options).size, q.options.length, q.id);
+      if (i < 5 && q.skill === 3)
+        assert(q.body && fs.statSync("public/" + q.audio).size > 3000);
+    }
+    if (i >= 5) {
+      for (let k = 0; k < 6; k++)
+        assert.equal(bank.filter((q) => q.skill === k).length, 6);
+      continue;
+    }
+    const forms = [paper(i, 0), paper(i, 1)];
+    assert.equal(new Set(forms.flat()).size, 28);
+    for (const form of forms) {
+      assert.deepEqual(
+        [0, 1, 2, 3].map((k) => form.filter((q) => q.skill === k).length),
+        [6, 4, 2, 2],
+      );
+      assert.deepEqual(
+        [...new Set(form.map((q) => part(i, q.skill)))],
+        times[i].map((_, k) => k),
+      );
+    }
+  }
+});
+test("exam progress survives backup", () => {
+  const s = initial();
+  s.notes["jlpt-level"] = "N1";
+  s.notes["jlpt-N1-N1g0"] = "wrong";
+  assert.deepEqual(restore(JSON.stringify(s), ids).notes, s.notes);
+});
+import { gradeSheet } from "../src/jlpt.ts";
+test("paper answer marking accepts full-width digits and rejects misalignment", () => {
+  assert.deepEqual(gradeSheet("１ ０ ３,２", "1234"), {
+    right: 2,
+    total: 4,
+    missed: [2, 4],
+  });
+  for (const key of ["", "12", "101", "125", "1a3"])
+    assert.equal(gradeSheet("123", key), null);
+});
+import { challenges } from "../src/advanced.ts";
+test("advanced assessments stay separate from worked examples", () => {
+  const pool = [...banks, ...nativeBanks].flat();
+  const all = [...pool, ...challenges.flat()];
+  assert.equal(all.length, 365);
+  assert.equal(new Set(all.map((q) => q.id)).size, 365);
+  challenges.forEach((block, t) =>
+    block.forEach((q) => {
+      assert(q.prompt && q.why && q.options.every(Boolean));
+      assert.equal(q.options.length, t === 0 ? 4 : t === 1 ? 3 : 1);
+      assert(!pool.some((x) => x.prompt === q.prompt));
+    }),
+  );
+});
+import { catalog } from "../src/catalog.ts";
+test("all 24 exam levels have five distinct papers covering every taught skill", () => {
+  const graded = catalog.map((track, t) => (t ? track.slice(0, -1) : track));
+  assert.deepEqual(
+    graded.map((track) => track.length),
+    [5, 7, 12],
+  );
+  const ids = new Set();
+  for (const [t, track] of graded.entries()) {
+    for (const [i, g] of track.entries()) {
+      assert.equal(g.forms.length, 5, g.level);
+      if (t) assert.equal(g.syllabus.length, g.skills.length + 1);
+      const seen = new Set();
+      for (const form of g.forms) {
+        assert.equal(form.length, [14, 11, 14][t]);
+        assert.equal(new Set(form.map((q) => q.skill)).size, g.skills.length);
+        if (!t)
+          assert.deepEqual(
+            [...new Set(form.map((q) => part(i, q.skill)))],
+            times[i].map((_, k) => k),
+          );
+        for (const q of form) {
+          assert(g.bank.includes(q));
+          assert(
+            q.prompt && q.why && q.options.every(Boolean) && q.options.length,
+          );
+          assert.equal(q.options.length, new Set(q.options).size, q.id);
+          assert(!ids.has(q.id), q.id);
+          ids.add(q.id);
+          const key = JSON.stringify([q.prompt, q.body]);
+          assert(!seen.has(key), g.level + " " + key);
+          seen.add(key);
+          if (!t && q.skill === 3)
+            assert(q.body && fs.statSync("public/" + q.audio).size > 3000);
+          if (t === 2) assert.equal(q.options.length, 1);
+        }
+      }
+    }
+  }
+  assert.equal(ids.size, 1575);
+});

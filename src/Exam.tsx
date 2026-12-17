@@ -1,0 +1,1225 @@
+import { useEffect, useState } from "react";
+import { tracks, tutorials } from "./native";
+import { gradeSheet } from "./jlpt";
+import { catalog } from "./catalog";
+import { Archive, Sources } from "./Archive";
+import { kanCounts, kanLevels } from "./kanji";
+import { jpLevels } from "./nihongo";
+import {
+  goals,
+  levels,
+  skills as jlptSkills,
+  pass,
+  times,
+  sections,
+  lessons,
+  part,
+  type Item,
+} from "./jlpt";
+import { day, type State } from "./engine";
+import { shuffle } from "./practice";
+import "./exam.css";
+
+const tabs = ["分級教室", "練習與模考", "錯題與紀錄", "報名到領證", "歷屆題庫"];
+const tasks = [
+  "確認學校或雇主要求的級數、繳交期限和證明種類。到台灣官網查當回考區、名額、費用與報名日期。",
+  "註冊會員，依證件核對姓名、拼音、生日和證號，填妥地址、級數、考區並上傳照片。有特殊應試需求時一併查詢申請期限。",
+  "期限內繳費，保存憑據，回報名查詢逐項確認繳費成功及審核通過。若要求補件，依通知期限處理。",
+  "核對准考證、試場及各節入場截止時間，預查交通並留緩衝。備妥規定身分證件正本、准考證、黑色鉛筆和橡皮擦。",
+  "入場前取消鬧鈴並關閉手機等設備，依監試指示放置，休息時間也不可使用。每節都須到考，逐題核對答案卡題號。",
+  "依公告登入台灣官網查成績，確認通訊地址並留意掛號。合格者另收日本語能力認定書。逾期未收到或需加發成績證明，查當回 FAQ 聯絡測驗中心。",
+];
+const weeks = [
+  "試做 A 卷找出弱項，按分級教室補基礎。",
+  "每天從例句辨讀、回想詞義，再選正確漢字。",
+  "整理文法接續，為每個易混句型寫一組對比例句。",
+  "每篇限時先找依據，寫下其他選項錯在哪裡。",
+  "先盲聽，再對稿跟讀，隔天不看文字複聽。",
+  "混合重練錯題，記錄誤讀、推論或時間不足的原因。",
+  "限時做 B 卷，再用未見過的官方題本確認弱項。",
+  "完整演練分節與畫卡，複查應試清單，最後兩天只溫習。",
+];
+function Info({ i }: { i: number }) {
+  return (
+    <>
+      <h2>
+        {levels[i]}　{["入門", "基礎", "日常應用", "進階理解", "深度理解"][i]}
+      </h2>
+      <p>{goals[i]}</p>
+      <div className="jx-times">
+        {sections(i).map((name, k) => (
+          <span key={name}>
+            {name}{" "}
+            <b>
+              {k === times[i].length - 1 ? "約" : ""}
+              {times[i][k]} 分
+            </b>
+          </span>
+        ))}
+      </div>
+      <p>
+        合格須總分至少 <b>{pass[i]} / 180</b>，且
+        {i < 2
+          ? "言語知識與讀解合計至少 38 / 120，聽解至少 19 / 60"
+          : "言語知識、讀解、聽解各至少 19 / 60"}
+        。缺考任何一節都不計分。
+      </p>
+      <details>
+        <summary>如何選級與看懂成績？</summary>
+        <p>
+          日本語能力試驗（JLPT）由 N5 到 N1
+          逐級加深，可直接選報。測文字、語彙、文法、讀解和聽解，沒有口試與作文。先選讀得懂大半描述的級數，再以未練過的題本測速度。若每句都得查字，先退一級打底。
+        </p>
+        {levels.map((l, n) => (
+          <p key={l}>
+            <b>
+              {l} · {pass[n]} 分
+            </b>
+            　{goals[n]}
+          </p>
+        ))}
+        <p>
+          考試分節與成績分區不同。官方採尺度分數，答對一半不能直接換成 90
+          分。例如 N3 三區 50、40、18，總分 108 仍因聽解不足而未通過。
+        </p>
+        <a
+          href="https://www.jlpt.tw/WebFile/新制測驗內容及認證基準.pdf"
+          target="_blank"
+          rel="noreferrer"
+        >
+          台灣官方級數與試程
+        </a>
+        　
+        <a
+          href="https://www.jlpt.jp/e/guideline/results.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          官方計分說明
+        </a>
+      </details>
+    </>
+  );
+}
+
+const clock = (sec: number) =>
+  Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+function useSeconds(end: number) {
+  const [now, set] = useState(Date.now);
+  useEffect(() => {
+    if (!end) return;
+    const id = setInterval(() => set(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [end]);
+  return Math.max(0, Math.ceil((end - Math.max(now, Date.now())) / 1000));
+}
+function Workbook({ i }: { i: number }) {
+  const [k, select] = useState(0),
+    [end, set] = useState(0);
+  const left = useSeconds(end);
+  return (
+    <section>
+      <h2>全長演練 · 官方題本</h2>
+      <p>
+        另開{" "}
+        <a
+          href="https://www.jlpt.jp/e/samples/sampleindex.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          官方問題集 ↗
+        </a>
+        ，先備好 {levels[i]}{" "}
+        題本、音檔、答案卡與解答。若日站維護中，可使用已取得的官方紙本。本站提供分節計時，自行畫卡與核對答案。聽解以錄音長度為準。
+      </p>
+      {sections(i).map((x, n) => (
+        <button
+          key={n}
+          disabled={!!left}
+          aria-pressed={n === k}
+          onClick={() => {
+            select(n);
+            set(0);
+          }}
+        >
+          {x} · {times[i][n]} 分
+        </button>
+      ))}
+      <p role="status">
+        {end
+          ? left
+            ? "剩餘 " + clock(left)
+            : "本節結束，請停筆。"
+          : "計時期間請保留本頁，離開會清除計時。"}
+      </p>
+      <button onClick={() => set(left ? 0 : Date.now() + times[i][k] * 60000)}>
+        {left ? "結束計時" : "開始本節計時"}
+      </button>
+    </section>
+  );
+}
+
+type Run = {
+  track: number;
+  level: string;
+  title: string;
+  items: Item[];
+  timed: boolean;
+};
+type Answers = Record<string, string>;
+function Explain({ q, value }: { q: Item; value?: string }) {
+  return (
+    <div className="jx-answer">
+      <b>
+        {value === q.options[0]
+          ? "✓ 正確"
+          : "你的答案　" + (value || "未答") + "　／　正解　" + q.options[0]}
+      </b>
+      {q.audio && (
+        <>
+          <p lang="ja">{q.body}</p>
+          <audio controls src={q.audio} />
+        </>
+      )}
+      <p>{q.why}</p>
+    </div>
+  );
+}
+function Session({
+  run,
+  i,
+  exit,
+  finish,
+}: {
+  run: Run;
+  i: number;
+  exit: () => void;
+  finish: (answers: Answers) => void;
+}) {
+  const { items, timed, title } = run;
+  const [orders] = useState(() => items.map((q) => shuffle(q.options)));
+  const [answers, answer] = useState<Answers>({}),
+    [position, move] = useState(0),
+    [marked, mark] = useState<string[]>([]),
+    [played, play] = useState<string[]>([]),
+    [error, warn] = useState(false);
+  const native = run.track > 0,
+    single = native || title === "進階挑戰",
+    q = items[position],
+    stage = single ? 0 : part(i, q.skill);
+  const [draft, type] = useState<Answers>({});
+  const group =
+    timed && !single ? items.filter((x) => part(i, x.skill) === stage) : items;
+  const duration = (k: number) =>
+    single ? 18 : (i < 3 ? [3, 9, 3] : [12, 3])[k];
+  const [end, setEnd] = useState(() =>
+    timed ? Date.now() + duration(0) * 60000 : 0,
+  );
+  const left = useSeconds(end);
+  const last = group.at(-1)!,
+    next = items.indexOf(last) + 1,
+    final = next === items.length;
+  const blank = group.filter((x) => !answers[x.id]).length;
+  function submit(auto = false) {
+    if (
+      !auto &&
+      timed &&
+      !confirm(
+        (blank ? "還有 " + blank + " 題未答。" : "") +
+          (final ? "確認交卷？" : "送出本節後不能返回，繼續？"),
+      )
+    )
+      return;
+    if (final) finish(answers);
+    else {
+      move(next);
+      setEnd(0);
+    }
+  }
+  useEffect(() => {
+    if (timed && end && !left) submit(true);
+  }, [end, left]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    warn(false);
+  }, [position]);
+  if (timed && !end)
+    return (
+      <section>
+        <h2>上一節已交卷</h2>
+        <p>
+          下一節為{sections(i)[stage]}，限時 {duration(stage)} 分。
+          {q.audio && "請調好音量，每段只能播放一次。"}
+        </p>
+        <button
+          className="primary"
+          onClick={() => setEnd(Date.now() + duration(stage) * 60000)}
+        >
+          開始下一節
+        </button>
+      </section>
+    );
+  const value = answers[q.id],
+    locked = !timed && !!value;
+  return (
+    <section>
+      <div className="heading">
+        <b>
+          {run.level} · {title}　{position + 1} / {items.length}
+        </b>
+        {timed && (
+          <strong role="timer">
+            {single ? "綜合" : sections(i)[stage]}　{clock(left)}
+          </strong>
+        )}
+        <button
+          className="text"
+          onClick={() => {
+            if (confirm("退出將捨棄本次作答，確定離開？")) exit();
+          }}
+        >
+          退出
+        </button>
+      </div>
+      <progress value={Object.keys(answers).length} max={items.length} />
+      <h2 lang="ja">{q.prompt}</h2>
+      {q.audio ? (
+        <>
+          <audio
+            key={q.id}
+            src={q.audio}
+            id="jx-track"
+            onError={() => warn(true)}
+          />
+          <button
+            disabled={timed && played.includes(q.id)}
+            onClick={() => {
+              const audio = document.getElementById(
+                "jx-track",
+              ) as HTMLAudioElement;
+              audio.currentTime = 0;
+              play([...played, q.id]);
+              audio.play().catch(() => {
+                warn(true);
+                play(played);
+              });
+            }}
+          >
+            {timed && played.includes(q.id) ? "已播放" : "▶ 播放聽力"}
+          </button>
+          {error && <p role="alert">音訊無法播放，請確認連線後重試。</p>}
+        </>
+      ) : (
+        q.body && (
+          <p className="jx-reading" lang="ja">
+            {q.body}
+          </p>
+        )
+      )}
+      {q.options.length === 1 ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!timed && draft[q.id]?.trim())
+              answer({
+                ...answers,
+                [q.id]: draft[q.id].trim().normalize("NFKC"),
+              });
+          }}
+        >
+          <input
+            aria-label="作答"
+            autoComplete="off"
+            placeholder="輸入日文答案"
+            disabled={locked}
+            value={draft[q.id] || ""}
+            onChange={(e) => {
+              const x = e.target.value;
+              type({ ...draft, [q.id]: x });
+              if (timed && Date.now() < end)
+                answer({ ...answers, [q.id]: x.trim().normalize("NFKC") });
+            }}
+          />
+          {!timed && !locked && (
+            <>
+              <button type="submit">確認答案</button>
+              <button
+                type="button"
+                onClick={() => answer({ ...answers, [q.id]: "不會" })}
+              >
+                不會
+              </button>
+            </>
+          )}
+        </form>
+      ) : (
+        <div className="jx-options">
+          {orders[position].map((x, n) => (
+            <button
+              key={x}
+              aria-pressed={x === value}
+              disabled={locked}
+              onClick={() => {
+                if (!timed || Date.now() < end)
+                  answer({ ...answers, [q.id]: x });
+              }}
+            >
+              {n + 1}　{x}
+            </button>
+          ))}
+        </div>
+      )}
+      {locked && <Explain q={q} value={value} />}
+      <button disabled={group[0] === q} onClick={() => move(position - 1)}>
+        上一題
+      </button>
+      {timed && (
+        <button
+          aria-pressed={marked.includes(q.id)}
+          onClick={() =>
+            mark(
+              marked.includes(q.id)
+                ? marked.filter((id) => id !== q.id)
+                : [...marked, q.id],
+            )
+          }
+        >
+          ★ 標記
+        </button>
+      )}
+      {q !== last ? (
+        <button
+          className="primary"
+          disabled={!timed && !value}
+          onClick={() => move(position + 1)}
+        >
+          下一題 →
+        </button>
+      ) : (
+        <button
+          className="primary"
+          disabled={!timed && !value}
+          onClick={() => submit()}
+        >
+          {final ? "交卷看結果" : "送出本節"}
+        </button>
+      )}
+      {timed && (
+        <>
+          <p>本節剩 {blank} 題未答 · 換題會停止播放</p>
+          {group.map((x) => (
+            <button
+              key={x.id}
+              aria-pressed={x === q}
+              onClick={() => move(items.indexOf(x))}
+            >
+              {items.indexOf(x) + 1}
+              {answers[x.id] ? "✓" : ""}
+              {marked.includes(x.id) ? "★" : ""}
+            </button>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+export default function Exam({
+  s,
+  save,
+}: {
+  s: State;
+  save: (p: Partial<State>) => Promise<void>;
+}) {
+  const [tab, setTab] = useState(0),
+    [run, start] = useState<Run>(),
+    [result, show] = useState<Answers>();
+  const track = Math.max(0, tracks.indexOf(s.notes["exam-track"])),
+    native = track > 0;
+  const gradeKey = native ? "native-grade-" + track : "jlpt-level";
+  const grades = catalog[track],
+    i = Math.max(
+      0,
+      grades.findIndex((g) => g.level === s.notes[gradeKey]),
+    );
+  const { level, bank, skills, forms, extra, syllabus, words } = grades[i];
+  const mixed = native && !syllabus.length;
+  const pool = [...bank, ...extra];
+  const prefix = "jlpt-" + level + "-";
+  const read = (key: string) =>
+    Object.hasOwn(s.notes, prefix + key) ? s.notes[prefix + key] : "";
+  const write = (key: string, value: string) =>
+    save({ notes: { ...s.notes, [prefix + key]: value } });
+  const mistakes = pool.filter((q) => read(q.id) === "wrong");
+  const history = read("log").split("\n").filter(Boolean);
+  const completed = bank.filter((q) => read(q.id) === "right").length;
+  function open(n: number) {
+    setTab(n);
+    start(undefined);
+    show(undefined);
+    window.scrollTo(0, 0);
+  }
+  function begin(title: string, items: Item[], timed = false) {
+    show(undefined);
+    start({ track, level, title, items, timed });
+    window.scrollTo(0, 0);
+  }
+  function check(id: string, label: string) {
+    return (
+      <label className="jx-task" key={id}>
+        <input
+          type="checkbox"
+          checked={!!read(id)}
+          onChange={(e) => write(id, e.target.checked ? "1" : "")}
+        />
+        {label}
+      </label>
+    );
+  }
+  function practice(k: number) {
+    begin(
+      skills[k],
+      shuffle(bank.filter((q) => q.skill === k))
+        .sort((a, b) => Number(!!read(a.id)) - Number(!!read(b.id)))
+        .slice(0, 10),
+    );
+  }
+  const score = (items: Item[], answers: Answers) =>
+    items.filter((q) => answers[q.id] === q.options[0]).length;
+  function timedForm(title: string) {
+    return title.startsWith("模考 ");
+  }
+  function finish(answers: Answers) {
+    if (!run) return;
+    const { items, title } = run;
+    const notes = { ...s.notes };
+    for (const q of items)
+      notes[prefix + q.id] = answers[q.id] === q.options[0] ? "right" : "wrong";
+    if (timedForm(title))
+      notes[prefix + "form-" + title] =
+        score(items, answers) + " / " + items.length;
+    const entry =
+      day() +
+      "　" +
+      title +
+      "　" +
+      score(items, answers) +
+      " / " +
+      items.length +
+      "　" +
+      skills
+        .map((name, k) => {
+          const group = items.filter((q) => q.skill === k);
+          return group.length
+            ? name + " " + score(group, answers) + "/" + group.length
+            : "";
+        })
+        .filter(Boolean)
+        .join(" · ");
+    notes[prefix + "log"] = [entry, ...history].slice(0, 60).join("\n");
+    void save({ notes });
+    show(answers);
+    window.scrollTo(0, 0);
+  }
+  const formButtons = (
+    <div className="jx-forms">
+      {forms.map((items, n) => {
+        const label = "ABCDE"[n] + " 卷",
+          name = "模考 " + label;
+        return (
+          <button
+            key={n}
+            aria-label={"開始 " + label}
+            onClick={() => begin(name, items, true)}
+          >
+            <b>開始 {label}</b>
+            <span>
+              {read("form-" + name)
+                ? "上次 " + read("form-" + name)
+                : items.length + " 題"}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  if (run && !result)
+    return (
+      <div className="jx">
+        <Session run={run} i={i} exit={() => open(1)} finish={finish} />
+      </div>
+    );
+  if (run && result) {
+    const { items, title } = run;
+    const count = score(items, result),
+      wrong = items.filter((q) => result[q.id] !== q.options[0]);
+    return (
+      <div className="jx">
+        <small className="eyebrow">
+          {level}　／　{title}
+        </small>
+        <h1>
+          答對 {count} / {items.length} 題 ·{" "}
+          {Math.round((count / items.length) * 100)}%
+        </h1>
+        <p>
+          未答 {items.filter((q) => !result[q.id]).length}{" "}
+          題，計入錯題。這是本站答對率，無法換算官方尺度分數或預測合格。
+        </p>
+        {skills.map((name, k) => {
+          const group = items.filter((q) => q.skill === k),
+            right = score(group, result);
+          return group.length ? (
+            <div className="jx-stat" key={k}>
+              <b>
+                {name}　{right} / {group.length}
+              </b>
+              <progress value={right} max={group.length} />
+              {right < group.length && (
+                <button onClick={() => practice(k)}>補強{name}</button>
+              )}
+            </div>
+          ) : null;
+        })}
+        {wrong.length > 0 && (
+          <button className="primary" onClick={() => begin("錯題重練", wrong)}>
+            重練這 {wrong.length} 題
+          </button>
+        )}
+        <button onClick={() => open(1)}>回練習與模考</button>
+        <button onClick={() => open(0)}>回分級教室</button>
+        <button onClick={() => open(2)}>查看紀錄</button>
+        <section>
+          <h2>逐題解析</h2>
+          {items.map((q, n) => (
+            <details key={q.id} open={wrong.includes(q)}>
+              <summary>
+                {result[q.id] === q.options[0] ? "✓" : "✕"}　{n + 1}. {q.prompt}
+              </summary>
+              {!q.audio && q.body && <p>{q.body}</p>}
+              <Explain q={q} value={result[q.id]} />
+            </details>
+          ))}
+        </section>
+      </div>
+    );
+  }
+  return (
+    <div className="jx">
+      <div className="heading">
+        <div>
+          <small className="eyebrow">日本語の試験　／　{level}</small>
+          <h1>日檢備考室</h1>
+        </div>
+        {!native && (
+          <div className="jx-level">
+            {levels.map((l) => (
+              <button
+                key={l}
+                aria-pressed={level === l}
+                onClick={() => save({ notes: { ...s.notes, "jlpt-level": l } })}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="jx-track">
+        {tracks.map((name, n) => (
+          <button
+            key={n}
+            aria-pressed={track === n}
+            onClick={() => {
+              setTab(0);
+              save({ notes: { ...s.notes, "exam-track": name } });
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {native && (
+        <div className="jx-grades" aria-label="級別">
+          {grades.map((g, n) => (
+            <button
+              key={g.level}
+              aria-pressed={n === i}
+              onClick={() =>
+                save({ notes: { ...s.notes, [gradeKey]: g.level } })
+              }
+            >
+              {n === grades.length - 1
+                ? "跨級"
+                : (track === 1 ? jpLevels : kanLevels)[n] + " 級"}
+            </button>
+          ))}
+        </div>
+      )}
+      <small>
+        JLPT 最高為
+        N1。想精進母語者也會考的用法與漢字，請選日本語検定或漢検，三者無直接級數換算。
+      </small>
+      <div className="jx-menu">
+        {tabs.map((t, n) => (
+          <button key={t} aria-pressed={tab === n} onClick={() => open(n)}>
+            {t}
+            {n === 2 && mistakes.length ? " · " + mistakes.length : ""}
+          </button>
+        ))}
+      </div>
+      {tab === 4 && (
+        <Archive
+          key={level}
+          track={track}
+          i={i}
+          level={level}
+          read={read}
+          write={write}
+        />
+      )}
+      {tab === 1 && extra.length > 0 && (
+        <section>
+          <h2>{level} · 進階挑戰</h2>
+          <p>
+            教室例題以外的 {extra.length} 題，限時 18 分鐘。
+            {track === 0
+              ? "練習詞義、句子重組、論說文與跨文比較。"
+              : track === 1
+                ? "辨認商務用語、語義和表記。"
+                : "讀音填平假名，其他題填日文漢字。"}
+            交卷後可看解析，離開會捨棄本次作答。
+          </p>
+          <button onClick={() => begin("進階挑戰", extra, true)}>
+            開始進階挑戰
+          </button>
+        </section>
+      )}
+      {native && tab === 0 && (
+        <>
+          <section className="jx-intro">
+            {mixed ? (
+              <NativeInfo track={track} />
+            ) : (
+              <>
+                <h2>
+                  {level} · {syllabus[0]}
+                </h2>
+                <p>
+                  {track === 1
+                    ? "六領域與綜合運用 · 正式時間 " +
+                      (i >= 4 ? 60 : 50) +
+                      " 分鐘。準級依同卷得分認定。"
+                    : "累計範圍 " +
+                      kanCounts[i] +
+                      " 字 · 紙筆 " +
+                      (i < 3 ? 40 : 60) +
+                      " 分鐘。本課精選 30 組詞，依次練習讀音、書寫和" +
+                      skills[2] +
+                      "。"}
+                </p>
+                <p>
+                  先做 A
+                  卷診斷，再依各科解析完成課程。每完成一輪訂正換下一卷，最後用歷屆題本檢驗速度。
+                </p>
+                <details>
+                  <summary>制度與選級說明</summary>
+                  <NativeInfo track={track} />
+                </details>
+              </>
+            )}
+            <button className="primary" onClick={() => open(1)}>
+              進入測驗 →
+            </button>
+            　已答對 {completed} / {bank.length}
+          </section>
+          {!mixed && (
+            <section>
+              <h2>本級詞表 · {words.length} 組</h2>
+              <p>先讀漢字，在紙上寫下讀音與意思，再展開核對。</p>
+              <div className="jx-lex">
+                {words.map((x) => (
+                  <details key={level + x.word}>
+                    <summary lang="ja">{x.word}</summary>
+                    {x.kana} · {x.meaning}
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="jx-lessons">
+            {skills.map((name, k) => (
+              <section key={level + k}>
+                <h2>{name}</h2>
+                <p>{mixed ? tutorials[track - 1][k] : syllabus[k + 1]}</p>
+                {!mixed && (
+                  <div className="jx-reading">
+                    {track === 1
+                      ? [
+                          "將例句的主體換成自己，再改寫成對長輩說話的句子。",
+                          "還原主語和謂語，再替換時態或語氣。",
+                          "為詞表中三個詞各寫一個搭配。",
+                          "先說出字面意思，再以白話表達語境義。",
+                          "寫一對易混詞，標出決定用字的線索。",
+                          "遮掉讀音，寫完再對照長音、促音。",
+                          "先用一句話回答，再指出原文中能排除其他答案的字句。",
+                        ][k]
+                      : [
+                          "先按拍朗讀六詞，再遮住漢字重述意思。",
+                          "先在紙上寫，核對部件、筆畫與日本字體，再輸入答案。",
+                          "找出兩組規律相同的例題，寫一行自己的判斷理由。",
+                          "將答案放回完整語境再朗讀，第二次練習時用紙筆默寫。",
+                        ][k]}
+                  </div>
+                )}
+                <details>
+                  <summary>展開例題與解析</summary>
+                  {bank
+                    .filter((q) => q.skill === k)
+                    .map((q) => (
+                      <div key={q.id} className="jx-note">
+                        {q.prompt}
+                        <br />
+                        <b>{q.options[0]}</b>　{q.why}
+                      </div>
+                    ))}
+                </details>
+                {check("lesson" + k, "已完成本課")}
+                <button onClick={() => practice(k)}>練習{name}</button>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      {native && tab === 0 && <Sources track={track} />}
+      {native && tab === 1 && (
+        <>
+          <section className="jx-intro">
+            <h2>
+              {level} · {mixed ? "跨級綜合卷" : "分級模考"}
+            </h2>
+            <p>
+              每卷 {forms[0].length} 題，限時 18
+              分鐘。原創短卷取自課堂題庫，各卷題目不同，部分詞彙會換方向考讀音、書寫或詞義。離開頁面會捨棄未交卷作答。
+            </p>
+            {track === 2 && (
+              <p>
+                讀音與部首名請填平假名，筆畫填數字，其餘依題意填日文漢字。建議先在紙上默寫再輸入。系統只比對指定答案，異體字、其他讀法及筆跡請對照官方採點基準自行核對。
+              </p>
+            )}
+            {formButtons}
+          </section>
+          <section>
+            <h2>分項練習 · 每回至多十題</h2>
+            {skills.map((name, k) => (
+              <button key={k} onClick={() => practice(k)}>
+                {name} · {bank.filter((q) => q.skill === k).length} 題
+              </button>
+            ))}
+          </section>
+        </>
+      )}
+      {native && tab === 3 && (
+        <section>
+          <NativeInfo track={track} />
+          {[
+            "查主辦單位當回簡章，確認可報級別、考場與國外地址限制，先確認有可到達的考場再付款。",
+            "依個人或團體流程申請、繳費，留存受理編號和憑據，確認受驗票、照片要求及試場。",
+            "用官方例題限時紙筆演練，核對配點與採點基準，考前按受驗票準備證件和文具。",
+            "按主辦方說明查結果、核對姓名與認定級別，確認證明文件寄送或領取方式。",
+          ].map((x, k) => check("task" + k, x))}
+        </section>
+      )}
+      {!native && tab === 0 && (
+        <>
+          <section className="jx-intro">
+            <Info i={i} />
+            <div className="jx-stat">
+              <button className="primary" onClick={() => open(1)}>
+                開始練習與模考 →
+              </button>
+              <span>
+                最近答對 {completed} / {bank.length} 題
+              </span>
+              <progress max={bank.length} value={completed} />
+            </div>
+          </section>
+          <Sources track={0} />
+          <h2>{level} 四科教室</h2>
+          <div className="jx-lessons">
+            {lessons[i].map(([title, body, exercise], k) => (
+              <section key={level + k}>
+                <small className="eyebrow">
+                  0{k + 1}　{skills[k]}
+                </small>
+                <h3>{title}</h3>
+                <p>{body}</p>
+                <div className="jx-reading">{exercise}</div>
+                <details>
+                  <summary>
+                    {
+                      [
+                        "12 組詞彙與搭配",
+                        "20 個句型拆解",
+                        "短文精讀與推論",
+                        "聽力逐句對照",
+                      ][k]
+                    }
+                  </summary>
+                  {bank
+                    .filter(
+                      (q) => q.skill === k && (k !== 0 || q.id.endsWith("-1")),
+                    )
+                    .map((q) => (
+                      <div className="jx-note" key={q.id}>
+                        {k !== 0 && (
+                          <b>
+                            {q.prompt.replace(
+                              "（　）",
+                              "【" + q.options[0] + "】",
+                            )}
+                          </b>
+                        )}
+                        {q.audio && (
+                          <audio controls preload="none" src={q.audio} />
+                        )}{" "}
+                        {q.body && <p lang="ja">{q.body}</p>}
+                        {k > 1 && <b>→ {q.options[0]}　</b>}
+                        {q.why}
+                      </div>
+                    ))}
+                </details>
+                {check("lesson" + k, "已完成本課")}
+                <button onClick={() => practice(k)}>練習{skills[k]} →</button>
+              </section>
+            ))}
+          </div>
+          <section>
+            <h2>八週複習計畫</h2>
+            <p>
+              適合已學過目標級的考生，可依進度重複各週。每天先用 10 分鐘複習、20
+              分鐘練一科、10 分鐘訂正。初學者先從{" "}
+              <a href="#video/K01">五十音影片</a>、<a href="#words">單字跟讀</a>{" "}
+              和 <a href="#lab">工坊基礎</a> 開始。進階可搭配工坊的精讀筆記。
+            </p>
+            {weeks.map((w, k) =>
+              check("week" + k, "第 " + (k + 1) + " 週　" + w),
+            )}
+          </section>
+        </>
+      )}
+      {!native && tab === 1 && (
+        <>
+          <section className="jx-intro">
+            <h2>{level} 分節模考</h2>
+            <p>
+              每卷 14 題，限時 15 分鐘。
+              {i < 3 ? "文字語彙 3 分、文法讀解 9 分" : "言語知識與讀解 12 分"}
+              、聽解 3
+              分。聽力每題限播一次。本節時間到自動交卷，節間可休息。離開或重整會放棄未交卷的作答。
+            </p>
+            <p>
+              五卷選自教學題庫。同級各卷不重複出同一道題，部分詞彙會換方向考。建議
+              A 卷診斷，B、C 卷分段複習，D、E
+              卷限時驗收。下方可用官方題本練全長。
+            </p>
+            {formButtons}
+          </section>
+          <section>
+            <h2>單科練習</h2>
+            <p>
+              每回最多 10
+              題，優先出未做過的題目。不限時，可重播，選答後立即顯示解析。
+            </p>
+            {skills.map((name, k) => (
+              <button key={k} onClick={() => practice(k)}>
+                {name} · 共 {bank.filter((q) => q.skill === k).length} 題
+              </button>
+            ))}
+          </section>
+          <Workbook key={i} i={i} />
+          <CheckSheet
+            key={level}
+            record={(entry) =>
+              write("log", [entry, ...history].slice(0, 60).join("\n"))
+            }
+          />
+        </>
+      )}
+      {tab === 2 && (
+        <>
+          <section>
+            <h2>
+              {level} 錯題本 · {mistakes.length}
+            </h2>
+            <p>
+              已作答 {pool.filter((q) => read(q.id)).length} / {pool.length}{" "}
+              題。交卷後依最近一次答案更新，答對就移出。進度隨
+              <a href="#settings">設定的 JSON 備份</a>保存。
+            </p>
+            {mistakes.length ? (
+              <button
+                className="primary"
+                onClick={() => begin("錯題重練", shuffle(mistakes))}
+              >
+                重練全部錯題
+              </button>
+            ) : (
+              <button onClick={() => open(1)}>前往練習</button>
+            )}
+            {mistakes.map((q) => (
+              <details key={q.id}>
+                <summary>
+                  {skills[q.skill]}　{q.prompt}
+                </summary>
+                {q.audio && <audio controls src={q.audio} />}
+                <p>{q.body}</p>
+                <b>{q.options[0]}</b>　{q.why}
+              </details>
+            ))}
+          </section>
+          <section>
+            <h2>最近 60 次交卷</h2>
+            {history.length
+              ? history.map((entry, k) => <p key={k}>{entry}</p>)
+              : "尚無交卷紀錄。"}
+          </section>
+        </>
+      )}
+      {!native && tab === 3 && (
+        <>
+          <section>
+            <h2>台灣考區 · {level} 清單</h2>
+            <p>
+              本站提供備考練習。正式報名、查成績與證書申請請至{" "}
+              <a href="https://www.jlpt.tw/" target="_blank" rel="noreferrer">
+                台灣 JLPT 官網 ↗
+              </a>
+              。通常在 7 月、12 月舉行，日期、費用與規則以當回公告為準。
+            </p>
+            <label>
+              我的考試日期　
+              <input
+                type="date"
+                value={read("date")}
+                onChange={(e) => write("date", e.target.value)}
+              />
+            </label>
+            {read("date") && (
+              <b>
+                　
+                {read("date") < day()
+                  ? "考試已結束"
+                  : "距考試 " +
+                    Math.round(
+                      (Date.parse(read("date")) - Date.parse(day())) / 86400000,
+                    ) +
+                    " 天"}
+              </b>
+            )}
+            {tasks.map((t, k) => check("task" + k, t))}
+            <p>
+              查核資料 · 2026 年 12 月　
+              {[
+                ["FAQ01", "報名資格"],
+                ["FAQ05", "繳費確認"],
+                ["FAQ08", "考前準備"],
+                ["notice", "應試須知"],
+                ["FAQ11", "成績與證書"],
+              ].map(([p, t]) => (
+                <a
+                  key={p}
+                  target="_blank"
+                  rel="noreferrer"
+                  href={"https://www.jlpt.tw/WebFile/" + p + ".pdf"}
+                >
+                  {t}　
+                </a>
+              ))}
+            </p>
+          </section>
+          <section>
+            <Info i={i} />
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+function NativeInfo({ track }: { track: number }) {
+  return track === 1 ? (
+    <>
+      <h2>日本語検定 · 日語運用</h2>
+      <p>
+        適合想改善求職信、商務往來和文章校對的人。從 7 級到 1 級，7～5
+        級先練日常與學校用語，4～3 級進入正式表達，2～1
+        級重視職場、社會與高階語感。N1 後建議先用官方 3 級或 2
+        級題找盲點，再挑戰 1 級。
+      </p>
+      <p>
+        1～3 級考 60 分鐘，4～7 級考 50 分鐘。報考 1 級時，總得分率約 80%
+        以上認定 1 級、約 70% 以上準 1 級。其餘各級約 70% 和
+        60%。準級依同一份試卷的成績認定。2025 年度起取消各領域最低得分限制。
+      </p>
+      <p>
+        輪流練六領域，再把一封信分三輪校訂，依序檢查人物關係、句法、字詞。正式題有跨領域應用，練習時要說出修改理由。
+      </p>
+      <p>
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.nihongokentei.jp/info/exam/flow.html"
+        >
+          受驗流程與考場
+        </a>
+        　
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.nihongokentei.jp/check/"
+        >
+          各級官方試題
+        </a>
+        　
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.nihongokentei.jp/news/notice/2025/02_25.pdf"
+        >
+          認定基準
+        </a>
+        　
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.nihongokentei.jp/guide/faq/"
+        >
+          報名及結果 FAQ
+        </a>
+      </p>
+    </>
+  ) : (
+    <>
+      <h2>日本漢字能力検定 · 漢検</h2>
+      <p>
+        適合需要精確讀寫、校對和閱讀古典的人。全 12 階，10～5
+        級對應小學學習漢字，4 級、3 級、準 2 級逐步擴充。進階從 2 級常用漢字
+        2,136 字開始，再到準 1 級約 3,000 字、1 級約 6,000 字，包含古典語彙。準
+        1 級是獨立報考的級別。
+      </p>
+      <p>
+        紙筆考試 8～10 級 40 分鐘、滿分 150，合格約八成。其餘 60 分鐘、滿分
+        200，7～準 2 級約七成，2 級、準 1 級、1 級約八成。1 級和準 1
+        級限公開會場。
+      </p>
+      <p>
+        第一輪按部首分類寫錯的字，第二輪做同音詞辨義，第三輪限時默寫。中文使用者要特別檢查日文字體與送假名。2～10
+        級不接受舊字體，準 1 級與 1 級另依要覽。
+      </p>
+      <p>
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.kanken.or.jp/kanken/grades/overview/"
+        >
+          各級範圍與採點
+        </a>
+        　
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://www.kanken.or.jp/kanken/"
+        >
+          官方題例、個人申請與合否查詢
+        </a>
+      </p>
+    </>
+  );
+}
+function CheckSheet({
+  record,
+}: {
+  record: (summary: string) => Promise<void>;
+}) {
+  const [saved, mark] = useState(false);
+  return (
+    <section>
+      <h2>紙本對答案</h2>
+      <p>
+        依每科順序輸入選項編號 1～4，空白題填 0，可用空格分組。例如作答 1 0
+        3，解答 1 2 3。只填有練習的科目。錯題序號從每欄第 1 題算起。
+      </p>
+      <form
+        onChange={() => mark(false)}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          const rows: string[] = [];
+          let right = 0,
+            total = 0;
+          for (const name of jlptSkills) {
+            const a = String(fields.get(name)),
+              key = String(fields.get(name + "key"));
+            if (!a.trim() && !key.trim()) continue;
+            const r = gradeSheet(a, key);
+            if (!r) return alert(name + " 的答案長度或編號有誤，請核對。");
+            right += r.right;
+            total += r.total;
+            rows.push(
+              name +
+                " " +
+                r.right +
+                "/" +
+                r.total +
+                (r.missed.length ? "（錯題 " + r.missed.join("、") + "）" : ""),
+            );
+          }
+          if (!total) return alert("請先填寫至少一科。");
+          await record(
+            day() +
+              "　" +
+              (String(fields.get("title")).trim() || "紙本練習") +
+              "　" +
+              right +
+              "/" +
+              total +
+              " · " +
+              Math.round((right * 100) / total) +
+              "%　" +
+              rows.join("　"),
+          );
+          mark(true);
+        }}
+      >
+        <label>
+          題本名稱　
+          <input name="title" maxLength={40} placeholder="例如 官方第二集" />
+        </label>
+        {jlptSkills.map((name) => (
+          <div key={name} className="jx-stat">
+            <b>{name}</b>
+            <input
+              aria-label={name + "作答"}
+              name={name}
+              placeholder="我的作答"
+              inputMode="numeric"
+            />
+            <input
+              aria-label={name + "解答"}
+              name={name + "key"}
+              placeholder="正確解答"
+              inputMode="numeric"
+            />
+          </div>
+        ))}
+        <button className="primary" disabled={saved}>
+          核對並存入紀錄
+        </button>
+        {saved && (
+          <p role="status">
+            已儲存，請到「錯題與紀錄」查看各科答對數及錯題序號。紙本題目需回原題本訂正。
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}

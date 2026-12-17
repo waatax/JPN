@@ -792,3 +792,15 @@ footer {
     letter-spacing: 0.03em;
   }
 }
+@media (min-width: 761px) and (max-width: 1120px) {
+  header .status {
+    display: none;
+  }
+  nav {
+    gap: 0;
+  }
+  nav a {
+    padding: 0 6px;
+    gap: 3px;
+  }
+}

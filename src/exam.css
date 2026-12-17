@@ -1,0 +1,201 @@
+.jx {
+  max-width: 950px;
+  margin: auto;
+  padding-bottom: 50px;
+}
+.jx summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 12px 0;
+}
+.jx details {
+  border-top: 1px solid #d3dcd3;
+}
+.jx progress {
+  width: 100%;
+  accent-color: #21665a;
+  height: 12px;
+  display: block;
+}
+.jx .jx-intro {
+  background: linear-gradient(115deg, #e5f2ea, #f9f5e6);
+  padding: 26px;
+}
+.jx-times,
+.jx-stat,
+.jx-level,
+.jx-track {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.jx-stat {
+  margin-top: 14px;
+}
+.jx-stat progress {
+  flex: 1;
+  min-width: 90px;
+}
+.jx-times span {
+  padding: 7px 12px;
+  background: #ffffffbf;
+  border-radius: 6px;
+}
+.jx-times b,
+.jx strong {
+  color: #a43721;
+}
+.jx-lessons,
+.jx-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+.jx-lessons section {
+  margin: 0;
+}
+.jx-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+  cursor: pointer;
+}
+.jx-task input {
+  min-height: 20px;
+  width: 20px;
+  flex-shrink: 0;
+  accent-color: #16564e;
+}
+.jx-task:has(:checked) {
+  color: #366851;
+}
+.jx-reading,
+.jx-answer,
+.jx-note {
+  padding: 14px 16px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #f6f1e4;
+  line-height: 1.95;
+}
+.jx-answer {
+  background: #e5f1ea;
+}
+.jx-note {
+  background: #f2f6f2;
+}
+.jx audio {
+  display: block;
+  max-width: 100%;
+  margin: 12px 0;
+}
+.jx-options button {
+  justify-content: flex-start;
+  text-align: left;
+  margin: 0;
+  padding: 16px;
+}
+.jx-options button:disabled {
+  opacity: 1;
+}
+.jx-track button {
+  flex: 1;
+  margin: 0;
+  white-space: nowrap;
+  padding: 8px;
+}
+.jx-menu {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 16px 0;
+}
+.jx-menu button,
+.jx-level button {
+  padding: 6px;
+  margin: 0;
+}
+.jx-level button {
+  width: 50px;
+}
+.jx-menu button[aria-pressed="true"] {
+  background: #f9e5d7;
+  color: #8f341f;
+  border-color: #cc866c;
+}
+@media (max-width: 700px) {
+  .jx-lessons,
+  .jx-options {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .jx-menu {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .jx .jx-intro {
+    padding: 16px;
+  }
+  .jx-level {
+    gap: 4px;
+  }
+  .jx-track {
+    gap: 4px;
+    font-size: 14px;
+  }
+}
+.jx-grades,
+.jx-links {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.jx-links {
+  gap: 8px 20px;
+}
+.jx-grades button {
+  margin: 0;
+  padding: 7px 13px;
+}
+.jx-lex,
+.jx-forms {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+}
+.jx-lex summary {
+  font-size: 19px;
+}
+.jx-forms button {
+  margin: 0;
+  flex-direction: column;
+  color: #16564e;
+  border-top: 4px solid #16564e;
+  padding: 15px 4px;
+}
+.jx-forms span {
+  font-size: 14px;
+  font-weight: 400;
+}
+.jx-forms button:hover {
+  background: #e5f2ea;
+}
+@media (min-width: 701px) {
+  .jx-menu {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .jx-menu button:last-child {
+    grid-column: 1/-1;
+  }
+  .jx-grades button {
+    padding: 5px 10px;
+  }
+  .jx-forms {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

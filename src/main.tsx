@@ -20,6 +20,7 @@ import {
 } from "./practice";
 import { Workshop } from "./workshop";
 import "./style.css";
+const Exam = lazy(() => import("./Exam"));
 const VideoList = lazy(() =>
     import("./video").then((m) => ({ default: m.VideoList })),
   ),
@@ -34,6 +35,7 @@ const nav = [
   ["words", "單字", "M4 4h11l5 5v11H4zM8 10h5m-5 4h8"],
   ["video", "影片", "M3 5h18v14H3zM10 9v6l5-3z"],
   ["lab", "工坊", "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"],
+  ["exam", "檢定", "M5 3h14v18H5zM8 10l3 3 5-6M8 17h8"],
   ["review", "複習", "M4 10a8 8 0 1 1 1 7M4 4v6h6m2-3v6l3 2"],
   ["settings", "設定", "M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6h4V4zM14 14v6h4v-6z"],
 ];
@@ -257,6 +259,10 @@ function App({ initialState }: { initialState: State }) {
             <a className="course-entry" href="#video">
               <b>▶　日語影音課程</b>
               <span>五十音到日常會話 · 45 集 →</span>
+            </a>
+            <a className="course-entry" href="#exam">
+              <b>日檢備考室</b>
+              <span>JLPT N5～N1 · 日本語検定 · 漢検 →</span>
             </a>
             <div className="heading">
               <h2>今日練習</h2>
@@ -581,6 +587,12 @@ function App({ initialState }: { initialState: State }) {
         return (
           <Suspense fallback={<p>載入影音課程…</p>}>
             {a ? <Episode key={a} id={a} start={start} /> : <VideoList />}
+          </Suspense>
+        );
+      case "exam":
+        return (
+          <Suspense fallback="載入備考室…">
+            <Exam s={s} save={save} />
           </Suspense>
         );
       case "lab":
