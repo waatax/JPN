@@ -21,6 +21,7 @@ import {
 import { Workshop } from "./workshop";
 import "./style.css";
 const Exam = lazy(() => import("./Exam"));
+const Immersion = lazy(() => import("./Immersion"));
 const VideoList = lazy(() =>
     import("./video").then((m) => ({ default: m.VideoList })),
   ),
@@ -196,12 +197,66 @@ function App({ initialState }: { initialState: State }) {
     ),
     level = levels.findIndex((_, l) => !done(current, l + 1)) + 1 || 1;
   const monday = (new Date().getDay() + 6) % 7,
+    weekStart = offset(-monday),
     week = (w: number) =>
       events.filter(
         (e) =>
           e.date >= offset(-monday - w * 7) &&
           e.date <= offset(6 - monday - w * 7),
       );
+  const noteWeek = (prefix: string) =>
+    Object.entries(s.notes).filter(
+      ([k, v]) => k.startsWith(prefix) && v >= weekStart,
+    ).length;
+  const thisWeek = week(0);
+  const strands = [
+    {
+      name: "意義輸入（聽讀・新聞・日劇）",
+      count:
+        thisWeek.filter((e) => e.key.startsWith("L:")).length +
+        noteWeek("im/news/") * 3 +
+        noteWeek("im/drama/") * 3 +
+        noteWeek("im/mag/") * 2,
+      href: "#immersion/news",
+      cta: "去聽新聞／日劇",
+    },
+    {
+      name: "意義輸出（開口・敬語・交心）",
+      count:
+        thisWeek.filter((e) => e.key.startsWith("P:")).length +
+        noteWeek("im/keigo/") * 2 +
+        noteWeek("im/mission/") * 3,
+      href: "#immersion/heart",
+      cta: "去練敬語／交心",
+    },
+    {
+      name: "語言焦點（骨架・PI・備考）",
+      count:
+        thisWeek.filter((e) => /^[LP]:[GWKR]/.test(e.key)).length +
+        noteWeek("im/pi/") * 2 +
+        noteWeek("im/keigochk/") * 2 +
+        noteWeek("im/kansai/") * 2,
+      href: "#immersion/science",
+      cta: "去練 PI 結構輸入",
+    },
+    {
+      name: "流暢度發展（4/3/2・極速反應）",
+      count:
+        thisWeek.filter((e) => e.ms > 0 && e.ms <= 1500 && e.grade >= 3)
+          .length +
+        noteWeek("im/fluency/") * 5 +
+        Object.entries(s.notes).filter(
+          ([k, v]) => k.startsWith("reflex/") && v.includes(today),
+        ).length *
+          2,
+      href: "#immersion/science",
+      cta: "跑一輪 4/3/2 口說",
+    },
+  ];
+  const strandTotal = strands.reduce((sum, x) => sum + x.count, 0);
+  const weakestStrand = strands.reduce((min, x) =>
+    x.count < min.count ? x : min,
+  );
   const active =
     (
       {
@@ -210,6 +265,7 @@ function App({ initialState }: { initialState: State }) {
         play: "story",
         drill: "review",
         read: "lab",
+        immersion: "lab",
       } as Record<string, string>
     )[page] || page;
   function content() {
@@ -256,6 +312,13 @@ function App({ initialState }: { initialState: State }) {
                 </small>
               </div>
             </div>
+            <a className="course-entry immersion-entry" href="#immersion">
+              <b>★　真實日語沉浸室（v0.6.0）</b>
+              <span>
+                新聞解壓 · 雜誌擬態語 · 日劇縮約 · 動態敬語 · 讀空氣 · 交心 ·
+                4/3/2 →
+              </span>
+            </a>
             <a className="course-entry" href="#video">
               <b>▶　日語影音課程</b>
               <span>五十音到日常會話 · 45 集 →</span>
@@ -334,6 +397,17 @@ function App({ initialState }: { initialState: State }) {
                   </span>
                 ))}
               </div>
+              <p className="strand-tip">
+                四線平衡建議（Paul Nation）：
+                {strandTotal === 0
+                  ? "本週還沒開張，從 1 分鐘暖身或新聞解壓開始最無痛。"
+                  : `本週「${weakestStrand.name}」比例較低，`}
+                <a href={weakestStrand.href}>
+                  {strandTotal === 0
+                    ? "前往真實日語沉浸室 →"
+                    : weakestStrand.cta + " →"}
+                </a>
+              </p>
             </section>
           </>
         );
@@ -532,6 +606,34 @@ function App({ initialState }: { initialState: State }) {
               ))}
             </section>
             <section>
+              <h2>本週四線平衡（Paul Nation 四線課程論）</h2>
+              <p>
+                科學日語習得建議在「意義輸入、意義輸出、語言焦點、流暢度發展」四條線各維持約
+                25% 均衡投入，避免只背單字卻無法流暢聽說。
+              </p>
+              <div className="strands">
+                {strands.map((st) => {
+                  const pct = strandTotal
+                    ? Math.round((st.count / strandTotal) * 100)
+                    : 0;
+                  return (
+                    <div className="strand-row" key={st.name}>
+                      <span>{st.name}</span>
+                      <progress
+                        aria-label={st.name + " 本週比例"}
+                        value={pct}
+                        max={100}
+                      />
+                      <b>{pct}%</b>
+                    </div>
+                  );
+                })}
+              </div>
+              <p>
+                <a href={weakestStrand.href}>補強建議：{weakestStrand.cta} →</a>
+              </p>
+            </section>
+            <section>
               <h2>未來七天</h2>
               {Array.from({ length: 7 }, (_, n) => {
                 const d = offset(n + 1),
@@ -593,6 +695,12 @@ function App({ initialState }: { initialState: State }) {
         return (
           <Suspense fallback="載入備考室…">
             <Exam s={s} save={save} />
+          </Suspense>
+        );
+      case "immersion":
+        return (
+          <Suspense fallback={<p>載入真實日語沉浸室…</p>}>
+            <Immersion s={s} save={save} initialTab={a} />
           </Suspense>
         );
       case "lab":

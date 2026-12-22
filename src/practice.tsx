@@ -114,6 +114,30 @@ export const shuffle = <T,>(a: T[]) => {
   }
   return b;
 };
+function diagnoseError(attempt: string, target: string) {
+  const a = norm(attempt);
+  const t = norm(target);
+  if (!a) return "先試著輸入或說出你的日語，再比對示範。";
+  for (const p of ["を", "で", "に", "は", "が", "か"]) {
+    if (t.includes(p) && !a.includes(p)) {
+      const tip: Record<string, string> = {
+        を: "漏了受詞路標「を」（例如：コーヒーを一つ）",
+        で: "留意動作舞台或方式助詞「で」（例如：カードで／持ち帰りで）",
+        に: "留意對象或目標助詞「に」",
+        は: "留意主題助詞「は」",
+        が: "留意主語助詞「が」",
+        か: "這是疑問句，句尾別漏掉疑問助詞「か」",
+      };
+      return "壞話救命卡：" + tip[p] + "。";
+    }
+  }
+  if (t.includes("お願いします") && !a.includes("お願いします"))
+    return "壞話救命卡：點餐或請求時加上「お願いします」會更自然禮貌。";
+  if (t.includes("ください") && !a.includes("ください"))
+    return "壞話救命卡：向店員索取物品或請對方動作時常用「ください」。";
+  return "壞話救命卡：對照下方示範的語塊順序與助詞，再大聲念一遍重試！";
+}
+
 export function Drill({
   queue,
   score,
@@ -129,6 +153,45 @@ export function Drill({
     [answer, type] = useState(""),
     [start, time] = useState(Date.now),
     [busy, lock] = useState(false);
+
+  const curKey = list[i];
+  const curId = curKey ? curKey.slice(2) : "";
+
+  async function submitGrade(g: 1 | 2 | 3 | 4) {
+    if (busy || !curKey) return;
+    lock(true);
+    try {
+      await score(curKey, g, Date.now() - start);
+      stop();
+      next(i + 1);
+      set(false);
+      type("");
+      time(Date.now());
+    } finally {
+      lock(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!curKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        play(curId);
+      } else if (e.key === "Enter" && !open) {
+        e.preventDefault();
+        set(true);
+      } else if (open && ["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
+        submitGrade(Number(e.key) as 1 | 2 | 3 | 4);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [curKey, curId, open, busy, i]);
+
   if (!list[i])
     return (
       <section>
@@ -143,7 +206,7 @@ export function Drill({
     <section key={i}>
       <small>
         {listen ? "接受軌 · 聽音想意思" : "產出軌 · 試著說日語"}　{i + 1} /{" "}
-        {list.length}
+        {list.length}　·　快捷鍵：Space 重播 / Enter 揭曉 / 1–4 自評
       </small>
       <h2>{listen ? "聽一遍，你聽懂了什麼？" : c.zh.split("〔")[0]}</h2>
       {listen ? (
@@ -180,23 +243,7 @@ export function Drill({
               <button
                 disabled={busy}
                 key={v}
-                onClick={async () => {
-                  lock(true);
-                  try {
-                    await score(
-                      list[i],
-                      (k + 1) as 1 | 2 | 3 | 4,
-                      Date.now() - start,
-                    );
-                    stop();
-                    next(i + 1);
-                    set(false);
-                    type("");
-                    time(Date.now());
-                  } finally {
-                    lock(false);
-                  }
-                }}
+                onClick={() => submitGrade((k + 1) as 1 | 2 | 3 | 4)}
               >
                 {v}
               </button>
@@ -379,6 +426,16 @@ export function Quest({
         {result && (
           <div role="status">
             <h2>{result === "完成" ? "答對了！" : "對照示範再練一次"}</h2>
+            {result !== "完成" && level >= 2 && (
+              <aside>
+                <p>
+                  {diagnoseError(
+                    level === 2 ? used.map((i) => parts[i]).join("") : answer,
+                    expected,
+                  )}
+                </p>
+              </aside>
+            )}
             <p lang="ja">{goal}</p>
             <Sound id={target} />
             {result === "完成" ? (

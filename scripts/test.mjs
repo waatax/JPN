@@ -270,3 +270,49 @@ test("all 24 exam levels have five distinct papers covering every taught skill",
   }
   assert.equal(ids.size, 1575);
 });
+import {
+  newsCases,
+  soundRules,
+  magazineArticles,
+  dramaScenes,
+  registerScenarios,
+  keigoChecks,
+  pragmaticMissions,
+  emotionLexicon,
+  piItems,
+  fluencyTopics,
+} from "../src/immersion-data.ts";
+test("real-world immersion studio datasets and lesson isolation are valid", () => {
+  assert.equal(d.lessons.length, 9);
+  assert(
+    !d.lessons[0].includes("### 4.2"),
+    "lesson 4.1 should not bleed into 4.2",
+  );
+  assert(newsCases.length >= 4);
+  for (const n of newsCases) {
+    assert(n.tag.includes("原創虛構"), n.id);
+    assert(n.options[n.answer], n.id);
+    assert(n.chunks.length >= 3, n.id);
+  }
+  assert(soundRules.length >= 3);
+  assert(magazineArticles.length >= 2);
+  for (const a of magazineArticles) {
+    for (const part of a.parts) {
+      if (part.blankId) {
+        const b = a.blanks[part.blankId];
+        assert(b && b.choices.includes(b.answer), a.id + " " + part.blankId);
+      }
+    }
+  }
+  assert(dramaScenes.length >= 4);
+  assert(registerScenarios.length >= 6);
+  for (const r of registerScenarios) assert.equal(r.levels.length, 5, r.id);
+  assert(keigoChecks.length >= 6);
+  assert(pragmaticMissions.filter((m) => m.category === "讀空氣").length >= 4);
+  assert(
+    pragmaticMissions.filter((m) => m.category === "交心劇場").length >= 4,
+  );
+  assert(emotionLexicon.length >= 30);
+  assert(piItems.length >= 10);
+  assert(fluencyTopics.length >= 6);
+});

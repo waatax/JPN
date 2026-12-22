@@ -225,6 +225,13 @@ export function Workshop({
   return (
     <>
       <h1>日語工坊</h1>
+      <a className="course-entry immersion-entry" href="#immersion">
+        <b>★　真實日語沉浸室</b>
+        <span>
+          新聞解壓 · 雜誌擬態語 · 日劇縮約 · 六場景動態敬語 · 讀空氣 · 交心 ·
+          4/3/2 →
+        </span>
+      </a>
       <div className="row">
         {["基礎", "閱讀與敬語", "檢定小測", "日語教練", "四季課綱"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => choose(t)}>
@@ -348,6 +355,28 @@ export function Workshop({
         ))}
       {tab === "閱讀與敬語" && (
         <>
+          <section>
+            <h2>六大真實日語互動工坊直達</h2>
+            <p>
+              把下方精讀概念轉成互動實戰：盲聽解壓、音象徴填空、縮約 X
+              光、六場景五軌敬語、讀空氣本音透視與深夜交心劇場。
+            </p>
+            <div className="row">
+              {[
+                ["news", "新聞解壓台"],
+                ["magazine", "雜誌擬態語實驗室"],
+                ["drama", "日劇縮約與關西腔"],
+                ["keigo", "6 場景動態敬語調音台"],
+                ["kuki", "讀空氣模擬器"],
+                ["heart", "深夜交心與情緒詞庫"],
+                ["science", "4/3/2 流暢度 × PI 訓練"],
+              ].map(([slug, label]) => (
+                <a key={slug} className="btn" href={"#immersion/" + slug}>
+                  {label} →
+                </a>
+              ))}
+            </div>
+          </section>
           <section>
             <h2>同一句話，換個距離</h2>
             <p>想請對方明天以前看一下資料</p>

@@ -164,17 +164,23 @@ try {
   await page.locator(".episode").filter({ hasText: "C06" }).click();
   await page.getByRole("heading", { name: /咖啡店點餐/ }).waitFor();
   await page.locator("section.seg").nth(18).waitFor();
-  assert.equal(await page.locator(".chapters button").count(),19);
+  assert.equal(await page.locator(".chapters button").count(), 19);
   const embed = page.locator("iframe");
   assert.equal(await embed.count(), 1);
   const playerURL = new URL(await embed.getAttribute("src"));
   assert.equal(playerURL.origin, "https://www.youtube-nocookie.com");
   assert.equal(playerURL.pathname, "/embed/K1NCgpX7pGM");
   assert.match(await embed.getAttribute("title"), /咖啡店點餐/);
-  const direct = new URL(await page.locator("a.watch-link[target=_blank]").getAttribute("href"));
+  const direct = new URL(
+    await page.locator("a.watch-link[target=_blank]").getAttribute("href"),
+  );
   assert.equal(direct.origin, "https://www.youtube.com");
   assert.equal(direct.searchParams.get("v"), "K1NCgpX7pGM");
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   // 純聽版：每段都有逐字稿；單字 5 個、實用加碼 4 句都能逐句播放
   assert.equal(
     await page.getByText("逐字稿（純聽版完整內容）").count(),
@@ -214,8 +220,12 @@ try {
   ]);
   for (const v of ep.violations) {
     for (const { target } of v.nodes) {
-      if (target.length === 2 && target[0] === "iframe" &&
-          upstream.has(v.id) && target[1] === upstream.get(v.id)) {
+      if (
+        target.length === 2 &&
+        target[0] === "iframe" &&
+        upstream.has(v.id) &&
+        target[1] === upstream.get(v.id)
+      ) {
         console.warn("YouTube player accessibility", v.id, v.impact, target);
         continue;
       }
@@ -265,6 +275,46 @@ try {
   await click("遮住示範，閉卷重述");
   await click("完成一次");
   await page.getByText(/閉卷重述.*1 \/ 20/).waitFor();
+  // 真實日語沉浸室：七大模組互動與無障礙檢驗
+  await page.locator('a[href="#immersion"]').first().click();
+  await page.getByRole("heading", { name: "真實日語沉浸室" }).waitFor();
+  await click("2. 導言三步解壓");
+  await click("開啟三步解壓 X 光");
+  await page.getByText("主幹（主語 ⇄ 結論）：").waitFor();
+  await click("雜誌擬態語");
+  await page.getByRole("heading", { name: /擬態語解碼器/ }).waitFor();
+  await click("日劇與縮約");
+  await click("Pass 2：縮約 X 光拆解");
+  await click("動態敬語");
+  await page.getByRole("heading", { name: /六大真實場景/ }).waitFor();
+  await click("讀空氣模擬");
+  await page.getByRole("heading", { name: /人際互動與讀空氣/ }).waitFor();
+  await page.locator(".im-choice").first().click();
+  await page.getByText("對方內心真實 OS（本音透視）：").waitFor();
+  await click("交心劇場");
+  await page.getByRole("heading", { name: /深夜交心與共感對話劇場/ }).waitFor();
+  await page.getByRole("heading", { name: /交心情緒顆粒度探索卡/ }).waitFor();
+  await click("4/3/2 × PI");
+  await page
+    .getByRole("heading", { name: /4\/3\/2 壓縮口說流暢度計時器/ })
+    .waitFor();
+  await click("花子罵了太郎");
+  await page.getByText(/判斷正確/).waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    "immersion mobile overflow",
+  );
+  const imReport = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  for (const v of imReport.violations) {
+    console.log("沉浸室", v.id, v.impact, v.nodes[0].target);
+    if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+  }
+  await click("複習");
+  await page.getByRole("heading", { name: /本週四線平衡/ }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "PASS",
@@ -274,7 +324,10 @@ try {
 } catch (e) {
   // CI 失敗原因寫成 annotation，不用登入也看得到
   if (process.env.GITHUB_ACTIONS)
-    console.log("::error title=browser test::" + String(e?.stack || e).replace(/\r?\n/g, "%0A"));
+    console.log(
+      "::error title=browser test::" +
+        String(e?.stack || e).replace(/\r?\n/g, "%0A"),
+    );
   throw e;
 } finally {
   await Promise.race([

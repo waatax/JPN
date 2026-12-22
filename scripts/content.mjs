@@ -88,12 +88,22 @@ const guide = rows(section("### 2.4 ", "## 3.")).filter(
   (r) =>
     /週|季篇/.test(r[0]) && !r[0].includes("週次") && r[0].match(/第 |季篇/),
 );
-const lessons = ["4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "5.2", "6.2"].map(
-  (n) =>
-    doc
-      .split("\n### " + n + " ")[1]
-      .split(/\n##? /)[0]
-      .trim(),
+const lessons = [
+  "4.1",
+  "4.2",
+  "4.3",
+  "4.4",
+  "4.5",
+  "4.6",
+  "5.2",
+  "5.3",
+  "6.2",
+].map((n) =>
+  doc
+    .split("\n### " + n + " ")[1]
+    .split(/\n#{2,3} /)[0]
+    .replace(/\n---\s*$/, "")
+    .trim(),
 );
 assert.equal(new Set(cards.map((c) => c.id)).size, cards.length);
 for (const [p, n] of Object.entries({
