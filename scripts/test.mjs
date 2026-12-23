@@ -316,3 +316,120 @@ test("real-world immersion studio datasets and lesson isolation are valid", () =
   assert(piItems.length >= 10);
   assert(fluencyTopics.length >= 6);
 });
+import * as planner from "../src/planner.ts";
+import { guide, guideLevels, others, rounds, alerts } from "../src/facts.ts";
+test("exam mistakes return on widening intervals and graduate", () => {
+  const { schedule, shift, steps } = planner;
+  let today = "2026-12-23",
+    x = schedule("", false, today);
+  assert.equal(x, "0|2026-12-24");
+  assert.equal(schedule("", true, today), "");
+  assert.equal(schedule(x, true, today), x, "early review keeps the date");
+  for (let n = 1; n < steps.length; n++) {
+    today = x.split("|")[1];
+    x = schedule(x, true, today);
+    assert.equal(x, n + "|" + shift(today, steps[n]));
+  }
+  assert.equal(schedule(x, true, x.split("|")[1]), "");
+  assert.equal(schedule(x, false, today).split("|")[0], "0");
+});
+test("study plan covers every day up to the exam without gaps", () => {
+  for (const days of [1, 5, 30, 200]) {
+    const end = planner.shift("2027-01-01", days),
+      rows = planner.plan("2027-01-01", end);
+    assert.equal(rows[0].from, "2027-01-01");
+    assert.equal(rows.at(-1).to, end);
+    rows.slice(1).forEach((r, n) => assert.equal(r.from, rows[n].to));
+  }
+  assert.deepEqual(planner.plan("2027-01-01", "2027-01-01"), []);
+  const rows = planner.plan("2027-01-01", "2027-04-11");
+  assert.equal(planner.phaseAt(rows, "2027-01-01"), 0);
+  assert.equal(planner.phaseAt(rows, "2027-04-10"), 3);
+});
+test("placement converges on every grade and only uses written items", () => {
+  for (const [t, track] of catalog.entries()) {
+    const list = t ? track.slice(0, -1) : track;
+    for (const g of list) {
+      const items = planner.probeItems(g, (x) => x);
+      assert.equal(new Set(items).size, 4, g.level);
+      assert(items.every((q) => !q.audio && g.forms[0].includes(q)));
+    }
+    for (let skill = 0; skill <= list.length; skill++) {
+      let p = { low: 0, high: list.length },
+        turns = 0;
+      while (p.low < p.high) {
+        p = planner.advance(p, planner.middle(p) < skill ? 4 : 0);
+        assert(++turns <= 5);
+      }
+      assert.equal(p.low, skill);
+    }
+  }
+});
+test("daily tasks, readiness and history adapt to progress", () => {
+  const g = catalog[0][0],
+    notes = {},
+    read = (k) => notes[k] || "",
+    today = "2026-12-23";
+  let list = planner.tasks(g, read, today, 0);
+  assert.deepEqual(
+    list.map((t) => t.kind),
+    ["lesson", "skill", "form"],
+  );
+  assert(planner.readiness(g, read, today).every((r) => !r.ok));
+  notes[g.bank[0].id] = "wrong"; // 舊版紀錄沒有排程
+  assert.equal(planner.tasks(g, read, today, 0)[0].kind, "due");
+  for (const q of g.bank) notes[q.id] = "right";
+  g.skills.forEach((_, k) => (notes["lesson" + k] = "1"));
+  "ABCDE"
+    .split("")
+    .forEach((x) => (notes["form-模考 " + x + " 卷"] = "14 / 14"));
+  notes.log = [
+    today + "　模考 E 卷　14 / 14　文法 4/4",
+    today + "　長卷　60 / 70",
+    today + "　官方第二集　80/100 · 80%　文法 8/10",
+    today + "　模考 D 卷　13 / 14",
+  ].join("\n");
+  const m = planner.marks(notes.log);
+  assert.equal(m.length, 4);
+  assert.equal(m.filter(planner.isMock).length, 3);
+  assert(planner.readiness(g, read, today).every((r) => r.ok));
+  assert(planner.tasks(g, read, today, 3).some((t) => t.kind === "long"));
+});
+test("study time is capped and the calendar is well formed", () => {
+  let log = planner.addTime("", "2026-12-22", 600);
+  log = planner.addTime(log, "2026-12-23", 99999);
+  log = planner.addTime(log, "2026-12-23", 60);
+  assert.equal(planner.minutes(log, "2026-12-23"), 121);
+  assert.equal(planner.minutes(log, "2026-12-21"), 131);
+  const ics = planner.calendar(
+    "漢検 2 級",
+    [{ date: "2027-02-14", title: "考試日" }],
+    "2026-12-23",
+  );
+  assert.match(ics, /DTSTART;VALUE=DATE:20270214\r\nDTEND;VALUE=DATE:20270215/);
+  assert.equal(ics.split("BEGIN:VEVENT").length, 2);
+});
+test("all 24 grades have a complete, sourced guide", () => {
+  assert.deepEqual(
+    guideLevels.map((x) => x.length),
+    [5, 7, 12],
+  );
+  for (const [t, list] of guideLevels.entries())
+    list.forEach((level, i) => {
+      const { rows, sources } = guide(t, i);
+      assert.equal(rows.length, 19, level);
+      assert.equal(new Set(rows.map(([k]) => k)).size, 19);
+      for (const [k, v] of rows)
+        assert(v && !/undefined|NaN|null/.test(v), level + k + v);
+      assert(sources.every(([, u]) => u.startsWith("https://")));
+    });
+  const find = (t, i, k) => guide(t, i).rows.find(([x]) => x === k)[1];
+  assert.match(find(0, 4, "合格標準"), /100 分/);
+  assert.match(find(1, 6, "費用"), /6,800/);
+  assert.match(find(1, 6, "合格標準"), /80%.*70%/);
+  assert.match(find(2, 8, "合格標準"), /70%.*140/);
+  assert.match(find(2, 9, "合格標準"), /80%.*160/);
+  assert.match(find(2, 11, "費用"), /6,700/);
+  for (const r of rounds.flat()) assert(r.from < r.to && r.to < r.date, r.name);
+  assert(others.length >= 5 && alerts.every((a) => a.url));
+});

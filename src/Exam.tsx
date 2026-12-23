@@ -18,9 +18,21 @@ import {
 } from "./jlpt";
 import { day, type State } from "./engine";
 import { shuffle } from "./practice";
+import { schedule, dueItems, addTime } from "./planner";
+import { Plan } from "./Plan";
+import { Guide, Alerts } from "./Guide";
 import "./exam.css";
 
-const tabs = ["分級教室", "練習與模考", "錯題與紀錄", "報名到領證", "歷屆題庫"];
+const tabs = [
+  "分級教室",
+  "練習與模考",
+  "錯題與紀錄",
+  "報名到領證",
+  "歷屆題庫",
+  "我的計畫",
+  "檢定指南",
+];
+const order = [5, 0, 1, 2, 4, 6, 3];
 const tasks = [
   "確認學校或雇主要求的級數、繳交期限和證明種類。到台灣官網查當回考區、名額、費用與報名日期。",
   "註冊會員，依證件核對姓名、拼音、生日和證號，填妥地址、級數、考區並上傳照片。有特殊應試需求時一併查詢申請期限。",
@@ -159,15 +171,32 @@ function Workbook({ i }: { i: number }) {
   );
 }
 
+// 長卷：JLPT 依五份短卷等比放大，其餘採正式考試時間
+const longTimes = (track: number, i: number) =>
+  track
+    ? [track === 1 ? (i < 4 ? 50 : 60) : i < 3 ? 40 : 60]
+    : i < 3
+      ? [15, 45, 15]
+      : [60, 15];
 type Run = {
   track: number;
   level: string;
   title: string;
   items: Item[];
   timed: boolean;
+  long?: boolean;
+  began: number;
 };
 type Answers = Record<string, string>;
-function Explain({ q, value }: { q: Item; value?: string }) {
+function Explain({
+  q,
+  value,
+  topic,
+}: {
+  q: Item;
+  value?: string;
+  topic: string;
+}) {
   return (
     <div className="jx-answer">
       <b>
@@ -182,17 +211,25 @@ function Explain({ q, value }: { q: Item; value?: string }) {
         </>
       )}
       <p>{q.why}</p>
+      <small>
+        知識點　{topic}　·　
+        {value === q.options[0]
+          ? "闔上解析，用自己的話說一次理由。"
+          : "回分級教室重讀「" + topic + "」，這題明天會排進複習。"}
+      </small>
     </div>
   );
 }
 function Session({
   run,
   i,
+  topics,
   exit,
   finish,
 }: {
   run: Run;
   i: number;
+  topics: string[];
   exit: () => void;
   finish: (answers: Answers) => void;
 }) {
@@ -211,7 +248,11 @@ function Session({
   const group =
     timed && !single ? items.filter((x) => part(i, x.skill) === stage) : items;
   const duration = (k: number) =>
-    single ? 18 : (i < 3 ? [3, 9, 3] : [12, 3])[k];
+    run.long
+      ? longTimes(run.track, i)[k]
+      : single
+        ? 18
+        : (i < 3 ? [3, 9, 3] : [12, 3])[k];
   const [end, setEnd] = useState(() =>
     timed ? Date.now() + duration(0) * 60000 : 0,
   );
@@ -369,7 +410,7 @@ function Session({
           ))}
         </div>
       )}
-      {locked && <Explain q={q} value={value} />}
+      {locked && <Explain q={q} value={value} topic={topics[q.skill]} />}
       <button disabled={group[0] === q} onClick={() => move(position - 1)}>
         上一題
       </button>
@@ -430,7 +471,7 @@ export default function Exam({
   s: State;
   save: (p: Partial<State>) => Promise<void>;
 }) {
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState(5),
     [run, start] = useState<Run>(),
     [result, show] = useState<Answers>();
   const track = Math.max(0, tracks.indexOf(s.notes["exam-track"])),
@@ -458,9 +499,9 @@ export default function Exam({
     show(undefined);
     window.scrollTo(0, 0);
   }
-  function begin(title: string, items: Item[], timed = false) {
+  function begin(title: string, items: Item[], timed = false, long = false) {
     show(undefined);
-    start({ track, level, title, items, timed });
+    start({ track, level, title, items, timed, long, began: Date.now() });
     window.scrollTo(0, 0);
   }
   function check(id: string, label: string) {
@@ -492,8 +533,21 @@ export default function Exam({
     if (!run) return;
     const { items, title } = run;
     const notes = { ...s.notes };
-    for (const q of items)
-      notes[prefix + q.id] = answers[q.id] === q.options[0] ? "right" : "wrong";
+    for (const q of items) {
+      const right = answers[q.id] === q.options[0],
+        key = prefix + "srs-" + q.id,
+        old =
+          notes[key] || (notes[prefix + q.id] === "wrong" ? "0|" + day() : "");
+      const next = schedule(old, right, day());
+      if (next) notes[key] = next;
+      else delete notes[key];
+      notes[prefix + q.id] = right ? "right" : "wrong";
+    }
+    notes["exam-time"] = addTime(
+      notes["exam-time"] || "",
+      day(),
+      (Date.now() - run.began) / 1000,
+    );
     if (timedForm(title))
       notes[prefix + "form-" + title] =
         score(items, answers) + " / " + items.length;
@@ -520,32 +574,56 @@ export default function Exam({
     show(answers);
     window.scrollTo(0, 0);
   }
+  function long() {
+    const sorted = forms
+      .flat()
+      .sort((a, b) =>
+        native
+          ? a.skill - b.skill
+          : part(i, a.skill) - part(i, b.skill) || a.skill - b.skill,
+      );
+    begin("長卷", sorted, true, true);
+  }
+  const due = dueItems(pool, read, day());
   const formButtons = (
-    <div className="jx-forms">
-      {forms.map((items, n) => {
-        const label = "ABCDE"[n] + " 卷",
-          name = "模考 " + label;
-        return (
-          <button
-            key={n}
-            aria-label={"開始 " + label}
-            onClick={() => begin(name, items, true)}
-          >
-            <b>開始 {label}</b>
-            <span>
-              {read("form-" + name)
-                ? "上次 " + read("form-" + name)
-                : items.length + " 題"}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <div className="jx-forms">
+        {forms.map((items, n) => {
+          const label = "ABCDE"[n] + " 卷",
+            name = "模考 " + label;
+          return (
+            <button
+              key={n}
+              aria-label={"開始 " + label}
+              onClick={() => begin(name, items, true)}
+            >
+              <b>開始 {label}</b>
+              <span>
+                {read("form-" + name)
+                  ? "上次 " + read("form-" + name)
+                  : items.length + " 題"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p>
+        <button onClick={long}>開始長卷 · {forms.flat().length} 題</button>　共{" "}
+        {longTimes(track, i).reduce((a, b) => a + b)} 分鐘。合併 A～E
+        卷練專注與配速，題目會重複，分數請和短卷分開看。
+      </p>
+    </>
   );
   if (run && !result)
     return (
       <div className="jx">
-        <Session run={run} i={i} exit={() => open(1)} finish={finish} />
+        <Session
+          run={run}
+          i={i}
+          topics={skills}
+          exit={() => open(1)}
+          finish={finish}
+        />
       </div>
     );
   if (run && result) {
@@ -596,7 +674,7 @@ export default function Exam({
                 {result[q.id] === q.options[0] ? "✓" : "✕"}　{n + 1}. {q.prompt}
               </summary>
               {!q.audio && q.body && <p>{q.body}</p>}
-              <Explain q={q} value={result[q.id]} />
+              <Explain q={q} value={result[q.id]} topic={skills[q.skill]} />
             </details>
           ))}
         </section>
@@ -660,13 +738,35 @@ export default function Exam({
         N1。想精進母語者也會考的用法與漢字，請選日本語検定或漢検，三者無直接級數換算。
       </small>
       <div className="jx-menu">
-        {tabs.map((t, n) => (
-          <button key={t} aria-pressed={tab === n} onClick={() => open(n)}>
-            {t}
+        {order.map((n) => (
+          <button key={n} aria-pressed={tab === n} onClick={() => open(n)}>
+            {tabs[n]}
             {n === 2 && mistakes.length ? " · " + mistakes.length : ""}
           </button>
         ))}
       </div>
+      {tab === 5 && (
+        <Plan
+          key={level}
+          track={track}
+          grade={grades[i]}
+          grades={native ? grades.slice(0, -1) : grades}
+          s={s}
+          save={save}
+          read={read}
+          go={(t) => {
+            if (t.kind === "due") begin("到期複習", shuffle(due).slice(0, 20));
+            else if (t.kind === "lesson") open(0);
+            else if (t.kind === "skill") practice(t.n);
+            else if (t.kind === "form")
+              begin("模考 " + "ABCDE"[t.n] + " 卷", forms[t.n], true);
+            else if (t.kind === "long") long();
+            else open(6);
+          }}
+        />
+      )}
+      {tab === 6 && <Guide track={track} i={i} mixed={mixed} level={level} />}
+      {(tab === 3 || tab === 4) && track === 0 && <Alerts />}
       {tab === 4 && (
         <Archive
           key={level}
@@ -953,7 +1053,8 @@ export default function Exam({
             </h2>
             <p>
               已作答 {pool.filter((q) => read(q.id)).length} / {pool.length}{" "}
-              題。交卷後依最近一次答案更新，答對就移出。進度隨
+              題。交卷後依最近一次答案更新，答對就移出。答錯的題會在
+              1、3、7、14、30 天後再考，現有 {due.length} 題到期。進度隨
               <a href="#settings">設定的 JSON 備份</a>保存。
             </p>
             {mistakes.length ? (

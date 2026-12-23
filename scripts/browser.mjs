@@ -313,6 +313,55 @@ try {
     console.log("沉浸室", v.id, v.impact, v.nodes[0].target);
     if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
   }
+  // 檢定：計畫、診斷、指南、模考交卷與錯題排程
+  await page.evaluate(() => (location.hash = "#exam"));
+  await page.getByRole("heading", { name: "今天做這些" }).waitFor();
+  const audit = async (name) => {
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      name + " overflow",
+    );
+    const r = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    for (const v of r.violations) {
+      console.log(name, v.id, v.impact, v.nodes[0].target);
+      if (["serious", "critical"].includes(v.impact)) errors.push(v.id);
+    }
+  };
+  await page
+    .getByLabel("考試日期")
+    .fill(new Date(Date.now() + 100 * 86400000).toISOString().slice(0, 10));
+  await page
+    .locator(".jx-phases li[aria-current]", { hasText: "打底" })
+    .waitFor();
+  const ics = page.waitForEvent("download");
+  await click("下載行事曆提醒");
+  assert.equal((await ics).suggestedFilename(), "jpn-exam.ics");
+  await click("開始程度診斷");
+  const suggested = page.getByRole("heading", { name: /建議目標/ });
+  const skip = page.getByText("不會，跳過", { exact: true });
+  while (!(await suggested.isVisible())) await skip.click();
+  assert.match(await suggested.innerText(), /N5/);
+  await audit("檢定計畫");
+  await click("檢定指南");
+  await page.getByRole("heading", { name: "N5 完整介紹" }).waitFor();
+  await page.getByRole("heading", { name: "其他進階檢定" }).waitFor();
+  await audit("檢定指南");
+  await click("漢検");
+  await click("練習與模考");
+  await page.getByRole("button", { name: "開始 A 卷" }).click();
+  await page.getByRole("timer").waitFor();
+  await page.getByRole("button", { name: /^14/ }).click();
+  await click("交卷看結果");
+  await page.getByRole("heading", { name: /答對 0 \/ 14/ }).waitFor();
+  await click("查看紀錄");
+  await page.getByText(/現有 0 題到期/).waitFor();
+  await click("我的計畫");
+  await page.getByRole("img", { name: /模考答對率/ }).waitFor();
+  await audit("檢定紀錄");
   await click("複習");
   await page.getByRole("heading", { name: /本週四線平衡/ }).waitFor();
   assert.deepEqual(errors, []);
