@@ -171,6 +171,8 @@ export type Item = {
   why: string;
   body?: string;
   audio?: string;
+  context?: string;
+  mondai?: string;
 };
 export const banks = levels.map((level, i) => {
   const list: Item[] = [];

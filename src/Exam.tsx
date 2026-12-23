@@ -17,10 +17,28 @@ import {
   type Item,
 } from "./jlpt";
 import { day, type State } from "./engine";
-import { shuffle } from "./practice";
+import { shuffle, stop } from "./practice";
 import { schedule, dueItems, addTime } from "./planner";
 import { Plan } from "./Plan";
 import { Guide, Alerts } from "./Guide";
+import {
+  bjtCurriculum,
+  jftCurriculum,
+  jlptCurricula,
+  jpMasteryTiers,
+  kanMasteryTiers,
+  type DeepChapter,
+} from "./exam-curriculum";
+import {
+  bjtMockItems,
+  bjtSkills,
+  evalBjtBand,
+  evalJftTier,
+  jftMockItems,
+  jftSkills,
+  jlptFullMocks,
+  specialMondaiExtra,
+} from "./exam-mocks";
 import "./exam.css";
 
 const tabs = [
@@ -31,8 +49,9 @@ const tabs = [
   "歷屆題庫",
   "我的計畫",
   "檢定指南",
+  "JFT・BJT 實戰",
 ];
-const order = [5, 0, 1, 2, 4, 6, 3];
+const order = [5, 0, 1, 7, 2, 4, 6, 3];
 const tasks = [
   "確認學校或雇主要求的級數、繳交期限和證明種類。到台灣官網查當回考區、名額、費用與報名日期。",
   "註冊會員，依證件核對姓名、拼音、生日和證號，填妥地址、級數、考區並上傳照片。有特殊應試需求時一併查詢申請期限。",
@@ -48,9 +67,55 @@ const weeks = [
   "每篇限時先找依據，寫下其他選項錯在哪裡。",
   "先盲聽，再對稿跟讀，隔天不看文字複聽。",
   "混合重練錯題，記錄誤讀、推論或時間不足的原因。",
-  "限時做 B 卷，再用未見過的官方題本確認弱項。",
+  "限時做全真綜合模考與 D、E 卷，再用未見過的官方題本確認弱項。",
   "完整演練分節與畫卡，複查應試清單，最後兩天只溫習。",
 ];
+
+function speakSlowJa(text: string, onNote: (msg: string) => void) {
+  stop();
+  if (!window.speechSynthesis) {
+    onNote("此瀏覽器未提供合成朗讀，請播放上方示範音檔。");
+    return;
+  }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ja-JP";
+  u.rate = 0.78;
+  u.onerror = () => onNote("裝置未安裝日語語音，請直接播放上方示範音檔。");
+  window.speechSynthesis.speak(u);
+}
+
+function ChapterQuiz({ quiz }: { quiz: DeepChapter["quiz"] }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  return (
+    <div className="jx-note">
+      <b>課後即測檢核　</b>
+      <span lang="ja">{quiz.q}</span>
+      <div className="jx-options">
+        {quiz.options.map((opt, idx) => (
+          <button
+            key={opt}
+            type="button"
+            aria-pressed={picked === idx}
+            onClick={() => setPicked(idx)}
+          >
+            {idx + 1}　{opt}
+          </button>
+        ))}
+      </div>
+      {picked !== null && (
+        <p role="status">
+          <b>
+            {picked === quiz.answer
+              ? "✓ 答對了！"
+              : "✕ 再想一下（正解：" + quiz.options[quiz.answer] + "）"}
+          </b>
+          　{quiz.why}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Info({ i }: { i: number }) {
   return (
     <>
@@ -178,6 +243,8 @@ const longTimes = (track: number, i: number) =>
     : i < 3
       ? [15, 45, 15]
       : [60, 15];
+
+type SpecialKind = "jlpt-full" | "jft" | "bjt";
 type Run = {
   track: number;
   level: string;
@@ -186,8 +253,13 @@ type Run = {
   timed: boolean;
   long?: boolean;
   began: number;
+  customSkills?: string[];
+  sectionNames?: string[];
+  sectionMinutes?: number[];
+  specialKind?: SpecialKind;
 };
 type Answers = Record<string, string>;
+
 function Explain({
   q,
   value,
@@ -220,6 +292,7 @@ function Explain({
     </div>
   );
 }
+
 function Session({
   run,
   i,
@@ -240,19 +313,33 @@ function Session({
     [marked, mark] = useState<string[]>([]),
     [played, play] = useState<string[]>([]),
     [error, warn] = useState(false);
-  const native = run.track > 0,
-    single = native || title === "進階挑戰",
-    q = items[position],
-    stage = single ? 0 : part(i, q.skill);
+
+  const customStages = run.specialKind === "jft" || run.specialKind === "bjt";
+  const native = run.track > 0 && !customStages,
+    single =
+      native ||
+      title === "進階挑戰" ||
+      (!customStages &&
+        !!run.sectionMinutes &&
+        run.sectionMinutes.length === 1),
+    q = items[position];
+
+  const stageOf = (item: Item) =>
+    single ? 0 : customStages ? item.skill : part(i, item.skill);
+  const stage = stageOf(q);
+  const stageLabels = run.sectionNames || sections(i);
+
   const [draft, type] = useState<Answers>({});
   const group =
-    timed && !single ? items.filter((x) => part(i, x.skill) === stage) : items;
+    timed && !single ? items.filter((x) => stageOf(x) === stage) : items;
   const duration = (k: number) =>
-    run.long
-      ? longTimes(run.track, i)[k]
-      : single
-        ? 18
-        : (i < 3 ? [3, 9, 3] : [12, 3])[k];
+    run.sectionMinutes
+      ? run.sectionMinutes[k]
+      : run.long
+        ? longTimes(run.track, i)[k]
+        : single
+          ? 18
+          : (i < 3 ? [3, 9, 3] : [12, 3])[k];
   const [end, setEnd] = useState(() =>
     timed ? Date.now() + duration(0) * 60000 : 0,
   );
@@ -289,8 +376,11 @@ function Session({
       <section>
         <h2>上一節已交卷</h2>
         <p>
-          下一節為{sections(i)[stage]}，限時 {duration(stage)} 分。
-          {q.audio && "請調好音量，每段只能播放一次。"}
+          下一節為{stageLabels[stage]}，限時 {duration(stage)} 分。
+          {q.audio &&
+            (run.specialKind === "jft"
+              ? "請調好音量，本模擬比照正式考場鎖定前節。"
+              : "請調好音量，每段只能播放一次。")}
         </p>
         <button
           className="primary"
@@ -302,6 +392,9 @@ function Session({
     );
   const value = answers[q.id],
     locked = !timed && !!value;
+  const playLimit = run.specialKind === "jft" ? 2 : 1;
+  const playCount = played.filter((id) => id === q.id).length;
+
   return (
     <section>
       <div className="heading">
@@ -310,7 +403,7 @@ function Session({
         </b>
         {timed && (
           <strong role="timer">
-            {single ? "綜合" : sections(i)[stage]}　{clock(left)}
+            {single ? "綜合" : stageLabels[stage]}　{clock(left)}
           </strong>
         )}
         <button
@@ -323,7 +416,15 @@ function Session({
         </button>
       </div>
       <progress value={Object.keys(answers).length} max={items.length} />
-      <h2 lang="ja">{q.prompt}</h2>
+      {q.mondai && <small className="eyebrow">{q.mondai}</small>}
+      <h2 className="jx-prompt" lang="ja">
+        {q.prompt}
+      </h2>
+      {q.context && (
+        <div className="jx-context" lang="ja">
+          {q.context}
+        </div>
+      )}
       {q.audio ? (
         <>
           <audio
@@ -333,20 +434,25 @@ function Session({
             onError={() => warn(true)}
           />
           <button
-            disabled={timed && played.includes(q.id)}
+            disabled={timed && playCount >= playLimit}
             onClick={() => {
               const audio = document.getElementById(
                 "jx-track",
               ) as HTMLAudioElement;
               audio.currentTime = 0;
-              play([...played, q.id]);
+              const nextPlayed = [...played, q.id];
+              play(nextPlayed);
               audio.play().catch(() => {
                 warn(true);
                 play(played);
               });
             }}
           >
-            {timed && played.includes(q.id) ? "已播放" : "▶ 播放聽力"}
+            {timed && playCount >= playLimit
+              ? "已播放完畢"
+              : timed && playLimit > 1 && playCount > 0
+                ? `▶ 再播一次（剩 ${playLimit - playCount} 次）`
+                : "▶ 播放聽力"}
           </button>
           {error && <p role="alert">音訊無法播放，請確認連線後重試。</p>}
         </>
@@ -410,7 +516,13 @@ function Session({
           ))}
         </div>
       )}
-      {locked && <Explain q={q} value={value} topic={topics[q.skill]} />}
+      {locked && (
+        <Explain
+          q={q}
+          value={value}
+          topic={(run.customSkills || topics)[q.skill] || topics[0]}
+        />
+      )}
       <button disabled={group[0] === q} onClick={() => move(position - 1)}>
         上一題
       </button>
@@ -464,6 +576,7 @@ function Session({
     </section>
   );
 }
+
 export default function Exam({
   s,
   save,
@@ -473,7 +586,11 @@ export default function Exam({
 }) {
   const [tab, setTab] = useState(5),
     [run, start] = useState<Run>(),
-    [result, show] = useState<Answers>();
+    [result, show] = useState<Answers>(),
+    [specialMode, setSpecialMode] = useState<"jft" | "bjt">("jft"),
+    [ttsNote, setTtsNote] = useState(""),
+    [tierPick, setTierPick] = useState<number | null>(null);
+
   const track = Math.max(0, tracks.indexOf(s.notes["exam-track"])),
     native = track > 0;
   const gradeKey = native ? "native-grade-" + track : "jlpt-level";
@@ -484,7 +601,13 @@ export default function Exam({
     );
   const { level, bank, skills, forms, extra, syllabus, words } = grades[i];
   const mixed = native && !syllabus.length;
-  const pool = [...bank, ...extra];
+  const fullPaper = !native ? jlptFullMocks[i] : null;
+  const pool = [
+    ...bank,
+    ...extra,
+    ...(fullPaper ? fullPaper.items : []),
+    ...(!native ? specialMondaiExtra : []),
+  ];
   const prefix = "jlpt-" + level + "-";
   const read = (key: string) =>
     Object.hasOwn(s.notes, prefix + key) ? s.notes[prefix + key] : "";
@@ -493,15 +616,31 @@ export default function Exam({
   const mistakes = pool.filter((q) => read(q.id) === "wrong");
   const history = read("log").split("\n").filter(Boolean);
   const completed = bank.filter((q) => read(q.id) === "right").length;
+
   function open(n: number) {
     setTab(n);
     start(undefined);
     show(undefined);
     window.scrollTo(0, 0);
   }
-  function begin(title: string, items: Item[], timed = false, long = false) {
+  function begin(
+    title: string,
+    items: Item[],
+    timed = false,
+    long = false,
+    extraRun?: Partial<Run>,
+  ) {
     show(undefined);
-    start({ track, level, title, items, timed, long, began: Date.now() });
+    start({
+      track,
+      level,
+      title,
+      items,
+      timed,
+      long,
+      began: Date.now(),
+      ...extraRun,
+    });
     window.scrollTo(0, 0);
   }
   function check(id: string, label: string) {
@@ -527,21 +666,37 @@ export default function Exam({
   const score = (items: Item[], answers: Answers) =>
     items.filter((q) => answers[q.id] === q.options[0]).length;
   function timedForm(title: string) {
-    return title.startsWith("模考 ");
+    return (
+      title.startsWith("模考 ") ||
+      title === "全真題型綜合模考" ||
+      title === "JFT-Basic 全真模考" ||
+      title === "BJT 商務全真模考"
+    );
   }
   function finish(answers: Answers) {
     if (!run) return;
     const { items, title } = run;
+    const activeSkills = run.customSkills || skills;
+    const runPrefix =
+      run.specialKind === "jft"
+        ? "jlpt-JFT-"
+        : run.specialKind === "bjt"
+          ? "jlpt-BJT-"
+          : prefix;
+    const prevLog = (s.notes[runPrefix + "log"] || "")
+      .split("\n")
+      .filter(Boolean);
     const notes = { ...s.notes };
     for (const q of items) {
       const right = answers[q.id] === q.options[0],
-        key = prefix + "srs-" + q.id,
+        key = runPrefix + "srs-" + q.id,
         old =
-          notes[key] || (notes[prefix + q.id] === "wrong" ? "0|" + day() : "");
+          notes[key] ||
+          (notes[runPrefix + q.id] === "wrong" ? "0|" + day() : "");
       const next = schedule(old, right, day());
       if (next) notes[key] = next;
       else delete notes[key];
-      notes[prefix + q.id] = right ? "right" : "wrong";
+      notes[runPrefix + q.id] = right ? "right" : "wrong";
     }
     notes["exam-time"] = addTime(
       notes["exam-time"] || "",
@@ -549,7 +704,7 @@ export default function Exam({
       (Date.now() - run.began) / 1000,
     );
     if (timedForm(title))
-      notes[prefix + "form-" + title] =
+      notes[runPrefix + "form-" + title] =
         score(items, answers) + " / " + items.length;
     const entry =
       day() +
@@ -560,7 +715,7 @@ export default function Exam({
       " / " +
       items.length +
       "　" +
-      skills
+      activeSkills
         .map((name, k) => {
           const group = items.filter((q) => q.skill === k);
           return group.length
@@ -569,7 +724,7 @@ export default function Exam({
         })
         .filter(Boolean)
         .join(" · ");
-    notes[prefix + "log"] = [entry, ...history].slice(0, 60).join("\n");
+    notes[runPrefix + "log"] = [entry, ...prevLog].slice(0, 60).join("\n");
     void save({ notes });
     show(answers);
     window.scrollTo(0, 0);
@@ -585,6 +740,7 @@ export default function Exam({
     begin("長卷", sorted, true, true);
   }
   const due = dueItems(pool, read, day());
+
   const formButtons = (
     <>
       <div className="jx-forms">
@@ -614,26 +770,74 @@ export default function Exam({
       </p>
     </>
   );
+
   if (run && !result)
     return (
       <div className="jx">
         <Session
           run={run}
           i={i}
-          topics={skills}
-          exit={() => open(1)}
+          topics={run.customSkills || skills}
+          exit={() =>
+            open(run.specialKind === "jft" || run.specialKind === "bjt" ? 7 : 1)
+          }
           finish={finish}
         />
       </div>
     );
+
   if (run && result) {
     const { items, title } = run;
+    const activeSkills = run.customSkills || skills;
     const count = score(items, result),
       wrong = items.filter((q) => result[q.id] !== q.options[0]);
+
+    // JLPT 得分區基準點（足切り）模擬檢核（僅針對含完整分區的 JLPT 模考）
+    const jlptDivisions =
+      run.track === 0 && run.specialKind !== "jft" && run.specialKind !== "bjt"
+        ? i < 2
+          ? [
+              {
+                name: "言語知識・讀解（官方基準點 38/120）",
+                list: items.filter((q) => q.skill < 3),
+              },
+              {
+                name: "聽解（官方基準點 19/60）",
+                list: items.filter((q) => q.skill === 3),
+              },
+            ]
+          : [
+              {
+                name: "言語知識（官方基準點 19/60）",
+                list: items.filter((q) => q.skill < 2),
+              },
+              {
+                name: "讀解（官方基準點 19/60）",
+                list: items.filter((q) => q.skill === 2),
+              },
+              {
+                name: "聽解（官方基準點 19/60）",
+                list: items.filter((q) => q.skill === 3),
+              },
+            ]
+        : [];
+    const hasAllDivs =
+      jlptDivisions.length > 0 && jlptDivisions.every((d) => d.list.length > 0);
+    const dangerDivs = hasAllDivs
+      ? jlptDivisions.filter(
+          (d) => score(d.list, result) / d.list.length < 0.35,
+        )
+      : [];
+
+    const jftEval =
+      run.specialKind === "jft" ? evalJftTier(count, items.length) : null;
+    const bjtEval =
+      run.specialKind === "bjt" ? evalBjtBand(count, items.length) : null;
+
     return (
       <div className="jx">
         <small className="eyebrow">
-          {level}　／　{title}
+          {run.level}　／　{title}
         </small>
         <h1>
           答對 {count} / {items.length} 題 ·{" "}
@@ -643,7 +847,39 @@ export default function Exam({
           未答 {items.filter((q) => !result[q.id]).length}{" "}
           題，計入錯題。這是本站答對率，無法換算官方尺度分數或預測合格。
         </p>
-        {skills.map((name, k) => {
+
+        {hasAllDivs && (
+          <div className={"jx-cutoff" + (dangerDivs.length ? " warn" : "")}>
+            <b>
+              {dangerDivs.length
+                ? "⚠ 單區基準點（足切り）風險提醒"
+                : "✓ 各計分區均衡度檢核通過"}
+            </b>
+            <p>
+              {dangerDivs.length
+                ? "本次在「" +
+                  dangerDivs.map((d) => d.name).join("、") +
+                  "」答對率偏低。正式 JLPT 若任一計分區未達基準點（19/60 或 38/120），即使總分達標仍判定不合格，請優先回分級教室補強該區！"
+                : "各計分區皆跨過基本安全底線，沒有明顯單科偏廢。請持續維持配速並針對下方錯題複習。"}
+            </p>
+          </div>
+        )}
+
+        {jftEval && (
+          <div className="jx-cutoff">
+            <b>2026 新制三階模擬落點：{jftEval.tier}</b>
+            <p>{jftEval.advice}</p>
+          </div>
+        )}
+
+        {bjtEval && (
+          <div className="jx-cutoff">
+            <b>商務即戰力模擬落點：{bjtEval.band}</b>
+            <p>{bjtEval.advice}</p>
+          </div>
+        )}
+
+        {activeSkills.map((name, k) => {
           const group = items.filter((q) => q.skill === k),
             right = score(group, result);
           return group.length ? (
@@ -652,43 +888,127 @@ export default function Exam({
                 {name}　{right} / {group.length}
               </b>
               <progress value={right} max={group.length} />
-              {right < group.length && (
+              {right < group.length && !run.customSkills && (
                 <button onClick={() => practice(k)}>補強{name}</button>
               )}
             </div>
           ) : null;
         })}
+
         {wrong.length > 0 && (
-          <button className="primary" onClick={() => begin("錯題重練", wrong)}>
+          <div className="jx-card">
+            <h2>考後弱點處方籤</h2>
+            <p>
+              本次共錯 {wrong.length} 題，已自動寫入間隔重複排程（明天第 1
+              次到期複習）。建議立即執行：
+            </p>
+            <div className="jx-links">
+              <a href="#path">回八階段學習路徑補四技基本功 →</a>
+              <a href="#immersion">到真實日語沉浸室練聽解與敬語 →</a>
+              <a href="#train">用訓練器強化活用與分級閱讀 →</a>
+            </div>
+          </div>
+        )}
+
+        {wrong.length > 0 && (
+          <button
+            className="primary"
+            onClick={() =>
+              begin("錯題重練", wrong, false, false, {
+                level: run.level,
+                customSkills: run.customSkills,
+                specialKind: run.specialKind,
+              })
+            }
+          >
             重練這 {wrong.length} 題
           </button>
         )}
-        <button onClick={() => open(1)}>回練習與模考</button>
-        <button onClick={() => open(0)}>回分級教室</button>
-        <button onClick={() => open(2)}>查看紀錄</button>
+        {run.specialKind === "jft" || run.specialKind === "bjt" ? (
+          <button onClick={() => open(7)}>回 JFT・BJT 實戰專區</button>
+        ) : (
+          <>
+            <button onClick={() => open(1)}>回練習與模考</button>
+            <button onClick={() => open(0)}>回分級教室</button>
+            <button onClick={() => open(2)}>查看紀錄</button>
+          </>
+        )}
         <section>
           <h2>逐題解析</h2>
           {items.map((q, n) => (
             <details key={q.id} open={wrong.includes(q)}>
               <summary>
-                {result[q.id] === q.options[0] ? "✓" : "✕"}　{n + 1}. {q.prompt}
+                {result[q.id] === q.options[0] ? "✓" : "✕"}　{n + 1}.{" "}
+                {q.mondai ? `[${q.mondai}] ` : ""}
+                {q.prompt}
               </summary>
-              {!q.audio && q.body && <p>{q.body}</p>}
-              <Explain q={q} value={result[q.id]} topic={skills[q.skill]} />
+              {q.context && <div className="jx-context">{q.context}</div>}
+              {!q.audio && q.body && <p className="jx-reading">{q.body}</p>}
+              <Explain
+                q={q}
+                value={result[q.id]}
+                topic={activeSkills[q.skill] || activeSkills[0]}
+              />
             </details>
           ))}
         </section>
       </div>
     );
   }
+
+  const jlptCourse = !native ? jlptCurricula[i] : null;
+  const nativeTiers = track === 1 ? jpMasteryTiers : kanMasteryTiers;
+  const defaultTierIdx =
+    track === 1
+      ? i < 3
+        ? 0
+        : i < 5
+          ? 1
+          : 2
+      : i < 6
+        ? 0
+        : i < 9
+          ? 1
+          : i === 9
+            ? 2
+            : 3;
+  const activeTier =
+    nativeTiers[
+      tierPick !== null && tierPick < nativeTiers.length
+        ? tierPick
+        : defaultTierIdx
+    ];
+
+  const allUnseenJlpt = [
+    ...jlptFullMocks.flatMap((m) => m.items),
+    ...specialMondaiExtra,
+  ];
+  const starDrills = allUnseenJlpt.filter((q) => q.mondai?.includes("★"));
+  const clozeDrills = allUnseenJlpt.filter((q) =>
+    q.mondai?.includes("文章の文法"),
+  );
+  const infoDrills = allUnseenJlpt.filter((q) =>
+    q.mondai?.includes("情報検索"),
+  );
+  const replyDrills = allUnseenJlpt.filter((q) =>
+    q.mondai?.includes("即時応答"),
+  );
+
   return (
     <div className="jx">
       <div className="heading">
         <div>
-          <small className="eyebrow">日本語の試験　／　{level}</small>
+          <small className="eyebrow">
+            日本語の試験　／　
+            {tab === 7
+              ? specialMode === "jft"
+                ? "JFT-Basic"
+                : "BJT 商務日語"
+              : level}
+          </small>
           <h1>日檢備考室</h1>
         </div>
-        {!native && (
+        {!native && tab !== 7 && (
           <div className="jx-level">
             {levels.map((l) => (
               <button
@@ -706,8 +1026,9 @@ export default function Exam({
         {tracks.map((name, n) => (
           <button
             key={n}
-            aria-pressed={track === n}
+            aria-pressed={tab !== 7 && track === n}
             onClick={() => {
+              setTierPick(null);
               setTab(0);
               save({ notes: { ...s.notes, "exam-track": name } });
             }}
@@ -716,15 +1037,16 @@ export default function Exam({
           </button>
         ))}
       </div>
-      {native && (
+      {native && tab !== 7 && (
         <div className="jx-grades" aria-label="級別">
           {grades.map((g, n) => (
             <button
               key={g.level}
               aria-pressed={n === i}
-              onClick={() =>
-                save({ notes: { ...s.notes, [gradeKey]: g.level } })
-              }
+              onClick={() => {
+                setTierPick(null);
+                save({ notes: { ...s.notes, [gradeKey]: g.level } });
+              }}
             >
               {n === grades.length - 1
                 ? "跨級"
@@ -735,7 +1057,8 @@ export default function Exam({
       )}
       <small>
         JLPT 最高為
-        N1。想精進母語者也會考的用法與漢字，請選日本語検定或漢検，三者無直接級數換算。
+        N1。想精進母語者也會考的用法與漢字，請選日本語検定或漢検；赴日特定技能簽證或日商職場即戰力請點選「JFT・BJT
+        實戰」。
       </small>
       <div className="jx-menu">
         {order.map((n) => (
@@ -745,6 +1068,7 @@ export default function Exam({
           </button>
         ))}
       </div>
+
       {tab === 5 && (
         <Plan
           key={level}
@@ -765,7 +1089,253 @@ export default function Exam({
           }}
         />
       )}
-      {tab === 6 && <Guide track={track} i={i} mixed={mixed} level={level} />}
+
+      {tab === 6 && (
+        <Guide
+          track={track}
+          i={i}
+          mixed={mixed}
+          level={level}
+          onJump={(jump) => {
+            if (!jump) return;
+            if (jump.kind === "special") {
+              setSpecialMode(jump.mode);
+              open(7);
+            } else {
+              const notes: Record<string, string> = {
+                ...s.notes,
+                "exam-track": tracks[jump.track],
+              };
+              if (jump.level) {
+                if (jump.track === 0) notes["jlpt-level"] = jump.level;
+                else notes["native-grade-" + jump.track] = jump.level;
+              }
+              void save({ notes });
+              open(0);
+            }
+          }}
+        />
+      )}
+
+      {tab === 7 && (
+        <>
+          <section className="jx-intro">
+            <h2>JFT-Basic ＆ BJT 商務日語 實戰專區</h2>
+            <p>
+              兩大台灣常年可考的電腦化檢定（CBT），考完當場看分數！點選下方切換完整課程教學與全真題型模擬考：
+            </p>
+            <div className="jx-grades" aria-label="CBT 檢定選擇">
+              <button
+                type="button"
+                aria-pressed={specialMode === "jft"}
+                onClick={() => setSpecialMode("jft")}
+              >
+                JFT-Basic 生活基礎檢定（2026 三階新制）
+              </button>
+              <button
+                type="button"
+                aria-pressed={specialMode === "bjt"}
+                onClick={() => setSpecialMode("bjt")}
+              >
+                BJT 商務日語（含圖表・郵件聴読解）
+              </button>
+            </div>
+          </section>
+
+          {specialMode === "jft" ? (
+            <>
+              <section>
+                <small className="eyebrow">{jftCurriculum.badge}</small>
+                <h2>{jftCurriculum.title}</h2>
+                <p>{jftCurriculum.overview}</p>
+                <div className="jx-card">
+                  <h3>Prometric 電腦考場四大規則</h3>
+                  <ul>
+                    {jftCurriculum.cbtRules.map((rule) => (
+                      <li key={rule}>{rule}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="jx-stat">
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() =>
+                      begin("JFT-Basic 全真模考", jftMockItems, true, false, {
+                        level: "JFT-Basic",
+                        customSkills: jftSkills,
+                        sectionNames: jftSkills,
+                        sectionMinutes: [5, 5, 5, 5],
+                        specialKind: "jft",
+                      })
+                    }
+                  >
+                    開始 JFT-Basic 四節限時模考（16 題・20 分）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      begin("JFT-Basic 解析練習", jftMockItems, false, false, {
+                        level: "JFT-Basic",
+                        customSkills: jftSkills,
+                        specialKind: "jft",
+                      })
+                    }
+                  >
+                    不限時解析學習模式
+                  </button>
+                  {s.notes["jlpt-JFT-form-JFT-Basic 全真模考"] && (
+                    <span>
+                      上次模考：{s.notes["jlpt-JFT-form-JFT-Basic 全真模考"]}
+                    </span>
+                  )}
+                </div>
+              </section>
+              <div className="jx-lessons">
+                {jftCurriculum.sections.map((sec) => (
+                  <section key={sec.name}>
+                    <h3>{sec.name}</h3>
+                    <p>{sec.focus}</p>
+                    <div className="jx-note">
+                      <b lang="ja">{sec.example.ja}</b>
+                      <br />
+                      <small>{sec.example.reading}</small>
+                      <p>{sec.example.zh}</p>
+                      {sec.example.audio && (
+                        <audio
+                          controls
+                          preload="none"
+                          src={sec.example.audio}
+                        />
+                      )}
+                      <small>{sec.example.point}</small>
+                    </div>
+                  </section>
+                ))}
+              </div>
+              <section>
+                <h2>官方報名與樣題資源</h2>
+                <p className="jx-links">
+                  <a
+                    href="https://www.jpf.go.jp/jft-basic/about/index.html"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    JFT-Basic 官方介紹與新制三階基準 ↗
+                  </a>
+                  <a
+                    href="https://www.jpf.go.jp/jft-basic/sample/q01.html"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    官方電腦 CBT 操作體驗樣題 ↗
+                  </a>
+                  <a
+                    href="https://www.prometric-jp.com/ja/ssw/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Prometric 考場預約入口 ↗
+                  </a>
+                </p>
+              </section>
+            </>
+          ) : (
+            <>
+              <section>
+                <small className="eyebrow">{bjtCurriculum.badge}</small>
+                <h2>{bjtCurriculum.title}</h2>
+                <p>{bjtCurriculum.overview}</p>
+                <div className="jx-card">
+                  <h3>Pearson VUE 電腦考場致勝鐵律</h3>
+                  <ul>
+                    {bjtCurriculum.cbtRules.map((rule) => (
+                      <li key={rule}>{rule}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="jx-stat">
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() =>
+                      begin("BJT 商務全真模考", bjtMockItems, true, false, {
+                        level: "BJT",
+                        customSkills: bjtSkills,
+                        sectionNames: bjtSkills,
+                        sectionMinutes: [8, 8, 9],
+                        specialKind: "bjt",
+                      })
+                    }
+                  >
+                    開始 BJT 三部限時模考（15 題・25 分）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      begin("BJT 聴読解解析練習", bjtMockItems, false, false, {
+                        level: "BJT",
+                        customSkills: bjtSkills,
+                        specialKind: "bjt",
+                      })
+                    }
+                  >
+                    不限時解析學習模式
+                  </button>
+                  {s.notes["jlpt-BJT-form-BJT 商務全真模考"] && (
+                    <span>
+                      上次模考：{s.notes["jlpt-BJT-form-BJT 商務全真模考"]}
+                    </span>
+                  )}
+                </div>
+              </section>
+              <div className="jx-lessons">
+                {bjtCurriculum.sections.map((sec) => (
+                  <section key={sec.name}>
+                    <h3>{sec.name}</h3>
+                    <p>{sec.focus}</p>
+                    <div className="jx-note">
+                      <b lang="ja">{sec.example.ja}</b>
+                      <br />
+                      <small>{sec.example.reading}</small>
+                      <p>{sec.example.zh}</p>
+                      {sec.example.audio && (
+                        <audio
+                          controls
+                          preload="none"
+                          src={sec.example.audio}
+                        />
+                      )}
+                      <small>{sec.example.point}</small>
+                    </div>
+                  </section>
+                ))}
+              </div>
+              <section>
+                <h2>官方報名與商務連動修練</h2>
+                <p className="jx-links">
+                  <a
+                    href="https://www.kanken.or.jp/bjt/about/level_sample/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    BJT 官方等級基準與樣題 ↗
+                  </a>
+                  <a
+                    href="https://www.pearsonvue.co.jp/Clients/BJT.aspx"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Pearson VUE 報名中心 ↗
+                  </a>
+                  <a href="#immersion">站內真實日語沉浸室：動態敬語調音台 →</a>
+                </p>
+              </section>
+            </>
+          )}
+        </>
+      )}
+
       {(tab === 3 || tab === 4) && track === 0 && <Alerts />}
       {tab === 4 && (
         <Archive
@@ -832,6 +1402,55 @@ export default function Exam({
             </button>
             　已答對 {completed} / {bank.length}
           </section>
+
+          <section>
+            <h2>{tracks[track]} 系統化核心攻略與繁中母語者防雷</h2>
+            <div className="jx-grades" aria-label="教學階層">
+              {nativeTiers.map((tier, idx) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  aria-pressed={activeTier.id === tier.id}
+                  onClick={() => setTierPick(idx)}
+                >
+                  {tier.grades.split("（")[0]}
+                </button>
+              ))}
+            </div>
+            <div className="jx-card">
+              <small className="eyebrow">{activeTier.grades}</small>
+              <h3>{activeTier.title}</h3>
+              <p>{activeTier.summary}</p>
+              <div className="jx-pillars">
+                {activeTier.pillars.map(([head, detail]) => (
+                  <div key={head} className="jx-pillar">
+                    <b>{head}</b>
+                    <p>{detail}</p>
+                  </div>
+                ))}
+              </div>
+              {activeTier.traps.map((t) => (
+                <div key={t.pair} className="jx-trap">
+                  <b>易混防雷：{t.pair}</b>
+                  <p>{t.diff}</p>
+                  <small>繁中考生陷阱：{t.trap}</small>
+                </div>
+              ))}
+              {activeTier.examples.map((ex) => (
+                <div key={ex.ja} className="jx-note">
+                  <b lang="ja">{ex.ja}</b>　<small>{ex.reading}</small>
+                  <p>{ex.zh}</p>
+                  {ex.audio && <audio controls preload="none" src={ex.audio} />}
+                  <small>{ex.point}</small>
+                </div>
+              ))}
+              <p className="jx-reading">
+                <b>得分與應試策略　</b>
+                {activeTier.strategy}
+              </p>
+            </div>
+          </section>
+
           {!mixed && (
             <section>
               <h2>本級詞表 · {words.length} 組</h2>
@@ -943,56 +1562,135 @@ export default function Exam({
               <progress max={bank.length} value={completed} />
             </div>
           </section>
+
+          {jlptCourse && (
+            <section>
+              <h2>{level} 學習藍圖與站內修練直連</h2>
+              <p>
+                <b>{jlptCourse.stageLink}</b>
+              </p>
+              <p>{jlptCourse.summary}</p>
+              <p>
+                <b>先備基礎　</b>
+                {jlptCourse.prereq}
+              </p>
+              <div className="jx-links">
+                {jlptCourse.bridges.map(([label, href]) => (
+                  <a key={label + href} href={href}>
+                    {label} →
+                  </a>
+                ))}
+              </div>
+              {ttsNote && <small role="status">{ttsNote}</small>}
+            </section>
+          )}
+
           <Sources track={0} />
-          <h2>{level} 四科教室</h2>
-          <div className="jx-lessons">
-            {lessons[i].map(([title, body, exercise], k) => (
-              <section key={level + k}>
-                <small className="eyebrow">
-                  0{k + 1}　{skills[k]}
-                </small>
-                <h3>{title}</h3>
-                <p>{body}</p>
-                <div className="jx-reading">{exercise}</div>
-                <details>
-                  <summary>
-                    {
-                      [
-                        "12 組詞彙與搭配",
-                        "20 個句型拆解",
-                        "短文精讀與推論",
-                        "聽力逐句對照",
-                      ][k]
-                    }
-                  </summary>
-                  {bank
-                    .filter(
-                      (q) => q.skill === k && (k !== 0 || q.id.endsWith("-1")),
-                    )
-                    .map((q) => (
-                      <div className="jx-note" key={q.id}>
-                        {k !== 0 && (
-                          <b>
-                            {q.prompt.replace(
-                              "（　）",
-                              "【" + q.options[0] + "】",
-                            )}
-                          </b>
-                        )}
-                        {q.audio && (
-                          <audio controls preload="none" src={q.audio} />
-                        )}{" "}
-                        {q.body && <p lang="ja">{q.body}</p>}
-                        {k > 1 && <b>→ {q.options[0]}　</b>}
-                        {q.why}
+          <h2>{level} 四科深度教室</h2>
+          {jlptCourse &&
+            jlptCourse.chapters.map((ch, k) => {
+              const [shortTitle, shortBody, shortEx] = lessons[i][k];
+              return (
+                <section key={ch.id} className="jx-card">
+                  <small className="eyebrow">
+                    0{k + 1}　{skills[k]}　·　{shortTitle}
+                  </small>
+                  <h3>{ch.title}</h3>
+                  <p>
+                    <b>本課目標　</b>
+                    {ch.goal}
+                  </p>
+                  <p>
+                    {shortBody}　{shortEx}
+                  </p>
+
+                  <div className="jx-pillars">
+                    {ch.pillars.map(([head, detail]) => (
+                      <div key={head} className="jx-pillar">
+                        <b>{head}</b>
+                        <p>{detail}</p>
                       </div>
                     ))}
-                </details>
-                {check("lesson" + k, "已完成本課")}
-                <button onClick={() => practice(k)}>練習{skills[k]} →</button>
-              </section>
-            ))}
-          </div>
+                  </div>
+
+                  {ch.examples.map((ex) => (
+                    <div key={ex.ja} className="jx-note">
+                      <b lang="ja">{ex.ja}</b>
+                      <br />
+                      <small>{ex.reading}</small>
+                      <p>{ex.zh}</p>
+                      {ex.audio && (
+                        <audio controls preload="none" src={ex.audio} />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => speakSlowJa(ex.ja, setTtsNote)}
+                      >
+                        慢速朗讀 0.78x
+                      </button>
+                      <p>
+                        <small>重點拆解：{ex.point}</small>
+                      </p>
+                    </div>
+                  ))}
+
+                  {ch.confusions.map((c) => (
+                    <div key={c.pair} className="jx-trap">
+                      <b>易混對照：{c.pair}</b>
+                      <p>{c.diff}</p>
+                      <small>繁中母語者失分陷阱：{c.trap}</small>
+                    </div>
+                  ))}
+
+                  <div className="jx-reading">
+                    <b>官方題型解題步驟與配速　</b>
+                    {ch.strategy}
+                  </div>
+
+                  <ChapterQuiz key={ch.id} quiz={ch.quiz} />
+
+                  <details>
+                    <summary>
+                      展開本課題庫詳解（
+                      {
+                        [
+                          "12 組詞彙與搭配",
+                          "句型與接續拆解",
+                          "短文精讀與推論",
+                          "聽力原音逐句對照",
+                        ][k]
+                      }
+                      ）
+                    </summary>
+                    {bank
+                      .filter(
+                        (q) =>
+                          q.skill === k && (k !== 0 || q.id.endsWith("-1")),
+                      )
+                      .map((q) => (
+                        <div className="jx-note" key={q.id}>
+                          {k !== 0 && (
+                            <b>
+                              {q.prompt.replace(
+                                "（　）",
+                                "【" + q.options[0] + "】",
+                              )}
+                            </b>
+                          )}
+                          {q.audio && (
+                            <audio controls preload="none" src={q.audio} />
+                          )}{" "}
+                          {q.body && <p lang="ja">{q.body}</p>}
+                          {k > 1 && <b>→ {q.options[0]}　</b>}
+                          {q.why}
+                        </div>
+                      ))}
+                  </details>
+                  {check("lesson" + k, "已完成本課")}
+                  <button onClick={() => practice(k)}>練習{skills[k]} →</button>
+                </section>
+              );
+            })}
           <section>
             <h2>八週複習計畫</h2>
             <p>
@@ -1020,10 +1718,93 @@ export default function Exam({
             <p>
               五卷選自教學題庫。同級各卷不重複出同一道題，部分詞彙會換方向考。建議
               A 卷診斷，B、C 卷分段複習，D、E
-              卷限時驗收。下方可用官方題本練全長。
+              卷限時驗收。下方另提供「未見新題全真題型綜合模考」與官方題本計時。
             </p>
             {formButtons}
           </section>
+
+          {fullPaper && (
+            <section className="jx-card">
+              <small className="eyebrow">
+                100% 未見新題　·　涵蓋 ★星號重組・文章文法・情報檢索・聽解
+              </small>
+              <h2>{level} 全真題型綜合模擬考</h2>
+              <p>
+                與上方 A～E 短卷完全分離的{" "}
+                <b>{fullPaper.items.length} 道全新綜合試題</b>，依官方{" "}
+                {sections(i).join(" → ")} 分節（合計{" "}
+                {fullPaper.sectionMinutes.reduce((a, b) => a + b)}{" "}
+                分鐘），交卷後自動檢核<b>各計分區基準點（足切り）風險</b>
+                並開立弱點處方籤。
+              </p>
+              <div className="jx-stat">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    begin("全真題型綜合模考", fullPaper.items, true, false, {
+                      sectionMinutes: fullPaper.sectionMinutes,
+                      specialKind: "jlpt-full",
+                    })
+                  }
+                >
+                  開始 {level} 全真限時模考
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    begin("全真題型解析練習", fullPaper.items, false)
+                  }
+                >
+                  不限時解析學習模式
+                </button>
+                {read("form-全真題型綜合模考") && (
+                  <span>上次成績：{read("form-全真題型綜合模考")}</span>
+                )}
+              </div>
+            </section>
+          )}
+
+          <section>
+            <h2>官方必考特殊題型專項特訓</h2>
+            <p>
+              針對台灣考生最易失分或卡時的四大 JLPT
+              標誌題型，集中跨級代表題一次練透解題手感（不限時，選答即看詳解）：
+            </p>
+            <div className="jx-special-grid">
+              <button
+                type="button"
+                onClick={() => begin("★ 星號句子重組特訓", shuffle(starDrills))}
+              >
+                ★ 星號句子重組（＿＿ ＿＿ ★ ＿＿）· {starDrills.length} 題
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  begin("文章の文法（篇章克漏字）特訓", shuffle(clozeDrills))
+                }
+              >
+                文章の文法（接續與視點）· {clozeDrills.length} 題
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  begin("情報検索（表格與規章速查）特訓", shuffle(infoDrills))
+                }
+              >
+                情報検索（多條件傳單／規章）· {infoDrills.length} 題
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  begin("聴解・即時應答特訓", shuffle(replyDrills))
+                }
+              >
+                聴解・即時應答與潛台詞 · {replyDrills.length} 題
+              </button>
+            </div>
+          </section>
+
           <section>
             <h2>單科練習</h2>
             <p>
@@ -1072,6 +1853,7 @@ export default function Exam({
                 <summary>
                   {skills[q.skill]}　{q.prompt}
                 </summary>
+                {q.context && <div className="jx-context">{q.context}</div>}
                 {q.audio && <audio controls src={q.audio} />}
                 <p>{q.body}</p>
                 <b>{q.options[0]}</b>　{q.why}

@@ -431,5 +431,100 @@ test("all 24 grades have a complete, sourced guide", () => {
   assert.match(find(2, 9, "合格標準"), /80%.*160/);
   assert.match(find(2, 11, "費用"), /6,700/);
   for (const r of rounds.flat()) assert(r.from < r.to && r.to < r.date, r.name);
-  assert(others.length >= 5 && alerts.every((a) => a.url));
+  assert(others.length >= 6 && alerts.every((a) => a.url));
+});
+import {
+  panoramaRows,
+  goalProfiles,
+  jlptBlueprints,
+  jlptCurricula,
+  jpMasteryTiers,
+  kanMasteryTiers,
+  jftCurriculum,
+  bjtCurriculum,
+} from "../src/exam-curriculum.ts";
+import {
+  jlptFullMocks,
+  specialMondaiExtra,
+  jftMockItems,
+  bjtMockItems,
+  evalJftTier,
+  evalBjtBand,
+} from "../src/exam-mocks.ts";
+test("exam panorama, deep curricula and unseen full-spectrum/JFT/BJT mocks are complete and valid", () => {
+  assert.equal(panoramaRows.length, 7);
+  assert.equal(goalProfiles.length, 6);
+  assert.equal(jlptBlueprints.length, 5);
+  assert.equal(jlptCurricula.length, 5);
+  for (const c of jlptCurricula) {
+    assert.equal(c.chapters.length, 4, c.level);
+    for (const ch of c.chapters) {
+      assert(ch.pillars.length >= 2 && ch.confusions.length >= 1, ch.id);
+      assert(ch.quiz.options[ch.quiz.answer], ch.id);
+      for (const ex of ch.examples)
+        if (ex.audio)
+          assert(fs.statSync("public/" + ex.audio).size > 500, ex.audio);
+    }
+  }
+  assert.equal(jpMasteryTiers.length, 3);
+  assert.equal(kanMasteryTiers.length, 4);
+  for (const tier of [...jpMasteryTiers, ...kanMasteryTiers])
+    for (const ex of tier.examples)
+      if (ex.audio)
+        assert(fs.statSync("public/" + ex.audio).size > 500, ex.audio);
+  for (const sec of [...jftCurriculum.sections, ...bjtCurriculum.sections])
+    assert(
+      fs.statSync("public/" + sec.example.audio).size > 500,
+      sec.example.audio,
+    );
+
+  const existingIds = new Set(
+    catalog
+      .flatMap((t) => t.flatMap((g) => [...g.bank, ...g.extra]))
+      .map((q) => q.id),
+  );
+  const newItems = [
+    ...jlptFullMocks.flatMap((m) => m.items),
+    ...specialMondaiExtra,
+    ...jftMockItems,
+    ...bjtMockItems,
+  ];
+  assert.equal(jlptFullMocks.length, 5);
+  for (const m of jlptFullMocks) {
+    assert.equal(m.items.length, 14, m.level);
+    assert(
+      m.items.some((q) => q.mondai?.includes("★") && q.prompt.includes("★")),
+      m.level,
+    );
+    assert(
+      m.items.some((q) => q.mondai?.includes("文章の文法")),
+      m.level,
+    );
+    assert(
+      m.items.some((q) => q.mondai?.includes("情報検索")),
+      m.level,
+    );
+    assert.equal(m.items.filter((q) => q.skill === 3).length, 3, m.level);
+  }
+  assert.equal(jftMockItems.length, 16);
+  assert.equal(bjtMockItems.length, 15);
+  // BJT 第2部 聴読解必須同時具備視覺圖表（context）與語音音檔（audio）
+  const bjtPart2 = bjtMockItems.filter((q) => q.skill === 1);
+  assert.equal(bjtPart2.length, 5);
+  for (const q of bjtPart2) assert(q.context && q.audio, q.id);
+
+  const seenNew = new Set();
+  for (const q of newItems) {
+    assert(!existingIds.has(q.id), "collision with catalog: " + q.id);
+    assert(!seenNew.has(q.id), "duplicate new id: " + q.id);
+    seenNew.add(q.id);
+    assert(q.prompt && q.why && q.options.length >= 3, q.id);
+    assert.equal(new Set(q.options).size, q.options.length, q.id);
+    if (q.audio) assert(fs.statSync("public/" + q.audio).size > 500, q.audio);
+  }
+  assert.equal(seenNew.size, 106);
+  assert.match(evalJftTier(14, 16).tier, /A2\.2/);
+  assert.match(evalJftTier(10, 16).tier, /A1/);
+  assert.match(evalBjtBand(14, 15).band, /J1/);
+  assert.match(evalBjtBand(11, 15).band, /J2/);
 });

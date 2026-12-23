@@ -80,6 +80,7 @@
   border-radius: 8px;
   background: #f6f1e4;
   line-height: 1.95;
+  white-space: pre-line;
 }
 .jx-answer {
   background: #e5f1ea;
@@ -189,7 +190,7 @@
   }
 }
 @media (max-width: 700px) {
-  .jx-menu button:last-child {
+  .jx-menu button:nth-child(odd):last-child {
     grid-column: 1/-1;
   }
   .jx-grades button {
@@ -267,6 +268,103 @@
     grid-template-columns: repeat(2, 1fr);
   }
   .jx-guide > div {
+    grid-template-columns: 1fr;
+  }
+}
+.jx-prompt {
+  white-space: pre-line;
+  line-height: 1.65;
+}
+.jx-context {
+  padding: 14px 16px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #fffdf7;
+  border: 2px solid #21665a;
+  color: #1b2622;
+  white-space: pre-line;
+  line-height: 1.85;
+}
+.jx-card {
+  background: #ffffffd9;
+  border: 1px solid #c9d6cd;
+  border-radius: 10px;
+  padding: 16px;
+  margin: 14px 0;
+}
+.jx-card h3 {
+  margin-top: 0;
+}
+.jx-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 14px 0;
+  border: 1px solid #cbd6ce;
+  border-radius: 8px;
+  background: #fff;
+}
+.jx-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.jx-table th,
+.jx-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #dfe7e1;
+  text-align: left;
+  vertical-align: top;
+}
+.jx-table th {
+  background: #e5f2ea;
+  color: #143d35;
+  font-weight: 700;
+}
+.jx-pillars {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.jx-pillar {
+  background: #f4f8f5;
+  border-left: 4px solid #21665a;
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+.jx-trap {
+  background: #fdf2ec;
+  border-left: 4px solid #a43721;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.jx-special-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.jx-special-grid button {
+  margin: 0;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 12px 14px;
+}
+.jx-cutoff {
+  padding: 14px 16px;
+  margin: 14px 0;
+  border-radius: 8px;
+  border-left: 5px solid #21665a;
+  background: #eaf4ee;
+}
+.jx-cutoff.warn {
+  border-left-color: #a43721;
+  background: #fbeee7;
+}
+@media (max-width: 700px) {
+  .jx-special-grid {
     grid-template-columns: 1fr;
   }
 }

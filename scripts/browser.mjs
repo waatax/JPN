@@ -347,9 +347,41 @@ try {
   assert.match(await suggested.innerText(), /N5/);
   await audit("檢定計畫");
   await click("檢定指南");
+  await page
+    .getByRole("heading", { name: "選證決策嚮導 · 依目標選對證照" })
+    .waitFor();
+  await page
+    .getByRole("heading", { name: "七大日語檢定全景等級對照表" })
+    .waitFor();
   await page.getByRole("heading", { name: "N5 完整介紹" }).waitFor();
+  await page
+    .getByRole("heading", { name: "N5 官方大題構成與考場配速藍圖" })
+    .waitFor();
   await page.getByRole("heading", { name: "其他進階檢定" }).waitFor();
   await audit("檢定指南");
+  await click("分級教室");
+  await page.getByRole("heading", { name: "N5 四科深度教室" }).waitFor();
+  await audit("分級深度教室");
+  await click("練習與模考");
+  await page.getByRole("heading", { name: "N5 全真題型綜合模擬考" }).waitFor();
+  await click("開始 N5 全真限時模考");
+  await page.getByRole("timer").waitFor();
+  await page.getByRole("button", { name: "4", exact: true }).click();
+  await click("送出本節");
+  await click("開始下一節");
+  await page.getByRole("button", { name: "11", exact: true }).click();
+  await click("送出本節");
+  await click("開始下一節");
+  await page.getByRole("button", { name: "14", exact: true }).click();
+  await click("交卷看結果");
+  await page.getByText(/單區基準點（足切り）風險提醒/).waitFor();
+  await audit("JLPT全真模考結果");
+  await click("回練習與模考");
+  await click("JFT・BJT 實戰");
+  await page.getByRole("heading", { name: /JFT-Basic.*完整教學/ }).waitFor();
+  await click("BJT 商務日語（含圖表・郵件聴読解）");
+  await page.getByRole("heading", { name: /BJT 商務日語能力考試/ }).waitFor();
+  await audit("JFT與BJT專區");
   await click("漢検");
   await click("練習與模考");
   await page.getByRole("button", { name: "開始 A 卷" }).click();
