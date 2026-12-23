@@ -19,9 +19,13 @@ import {
   type Score,
 } from "./practice";
 import { Workshop } from "./workshop";
+import { Today } from "./Path";
 import "./style.css";
+import "./path.css";
 const Exam = lazy(() => import("./Exam"));
 const Immersion = lazy(() => import("./Immersion"));
+const Path = lazy(() => import("./Path"));
+const Train = lazy(() => import("./Train"));
 const VideoList = lazy(() =>
     import("./video").then((m) => ({ default: m.VideoList })),
   ),
@@ -266,6 +270,8 @@ function App({ initialState }: { initialState: State }) {
         drill: "review",
         read: "lab",
         immersion: "lab",
+        path: "home",
+        train: "home",
       } as Record<string, string>
     )[page] || page;
   function content() {
@@ -287,6 +293,7 @@ function App({ initialState }: { initialState: State }) {
               </div>
               {s.streak && <span className="pill">連續學習　{streak} 天</span>}
             </div>
+            <Today s={s} save={save} />
             <div className="hero">
               <div>
                 <small className="eyebrow">
@@ -312,8 +319,12 @@ function App({ initialState }: { initialState: State }) {
                 </small>
               </div>
             </div>
+            <a className="course-entry" href="#path">
+              <b>從零到精通</b>
+              <span>八階段學習路徑 · 聽說讀寫 · 過關檢核 →</span>
+            </a>
             <a className="course-entry immersion-entry" href="#immersion">
-              <b>★　真實日語沉浸室（v0.6.0）</b>
+              <b>★　真實日語沉浸室</b>
               <span>
                 新聞解壓 · 雜誌擬態語 · 日劇縮約 · 動態敬語 · 讀空氣 · 交心 ·
                 4/3/2 →
@@ -701,6 +712,18 @@ function App({ initialState }: { initialState: State }) {
         return (
           <Suspense fallback={<p>載入真實日語沉浸室…</p>}>
             <Immersion s={s} save={save} initialTab={a} />
+          </Suspense>
+        );
+      case "path":
+        return (
+          <Suspense fallback={<p>載入學習路徑…</p>}>
+            <Path s={s} save={save} at={a} />
+          </Suspense>
+        );
+      case "train":
+        return (
+          <Suspense fallback={<p>載入練習…</p>}>
+            <Train key={a} s={s} save={save} kind={a} at={b} />
           </Suspense>
         );
       case "lab":

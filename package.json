@@ -1,11 +1,12 @@
 {
   "name": "jpn",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "JPN 東京日語散步",
   "scripts": {
-    "test": "node scripts/content.mjs && node --test scripts/test.mjs",
+    "test": "node scripts/content.mjs && node --test scripts/test.mjs scripts/path-test.mjs",
     "dev": "node scripts/content.mjs && vite",
     "build": "node scripts/content.mjs && tsc && vite build --base=/JPN/ && node scripts/cache.mjs",
+    "path-audio": "node scripts/path-audio.mjs && python scripts/path-voice.py",
     "speech": "node scripts/content.mjs && node scripts/videos/speech.mjs",
     "render": "node scripts/content.mjs && node scripts/render.mjs",
     "words": "node scripts/content.mjs && node scripts/words-audio.mjs && node scripts/content.mjs"

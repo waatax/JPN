@@ -20,6 +20,8 @@ jobs:
       - run: npm run build
       - run: node scripts/browser.mjs
         timeout-minutes: 5
+      - run: node scripts/browser-path.mjs
+        timeout-minutes: 3
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

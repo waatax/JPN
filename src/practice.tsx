@@ -17,14 +17,14 @@ export function stop() {
   audio?.pause();
   window.speechSynthesis?.cancel();
 }
-export function play(id: string, rate = 1) {
+export function play(id: string, rate = 1, text = by[id]?.ja || "") {
   stop();
   const a = (audio = new Audio("./audio/" + id + ".mp3"));
   a.playbackRate = rate;
   a.play().catch(() => {
     if (a !== audio) return;
     if (!window.speechSynthesis) return alert("無法播放，請使用文字練習。");
-    let u = new SpeechSynthesisUtterance(by[id].ja);
+    let u = new SpeechSynthesisUtterance(text);
     u.lang = "ja-JP";
     u.rate = rate;
     u.onerror = () => alert("這個裝置無法朗讀此句，請使用文字練習。");
