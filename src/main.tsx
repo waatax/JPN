@@ -212,6 +212,14 @@ function App({ initialState }: { initialState: State }) {
     Object.entries(s.notes).filter(
       ([k, v]) => k.startsWith(prefix) && v >= weekStart,
     ).length;
+  const actWeek = (prefix: string) =>
+    Object.entries(s.notes).reduce(
+      (sum, [k, v]) =>
+        k.startsWith(prefix) && k.slice(prefix.length) >= weekStart
+          ? sum + (Number(v) || 0)
+          : sum,
+      0,
+    );
   const thisWeek = week(0);
   const strands = [
     {
@@ -220,41 +228,45 @@ function App({ initialState }: { initialState: State }) {
         thisWeek.filter((e) => e.key.startsWith("L:")).length +
         noteWeek("im/news/") * 3 +
         noteWeek("im/drama/") * 3 +
-        noteWeek("im/mag/") * 2,
-      href: "#immersion/news",
-      cta: "去聽新聞／日劇",
+        noteWeek("im/mag/") * 2 +
+        actWeek("path/act/input/") * 3,
+      href: "#train/read",
+      cta: "去讀分級讀物／新聞日劇",
     },
     {
-      name: "意義輸出（開口・敬語・交心）",
+      name: "意義輸出（口說・寫作・敬語交心）",
       count:
         thisWeek.filter((e) => e.key.startsWith("P:")).length +
         noteWeek("im/keigo/") * 2 +
-        noteWeek("im/mission/") * 3,
-      href: "#immersion/heart",
-      cta: "去練敬語／交心",
+        noteWeek("im/mission/") * 3 +
+        actWeek("path/act/output/") * 3,
+      href: "#train/speak/1",
+      cta: "去練口說寫作／敬語交心",
     },
     {
-      name: "語言焦點（骨架・PI・備考）",
+      name: "語言焦點（助詞・音讀・搭配・PI）",
       count:
         thisWeek.filter((e) => /^[LP]:[GWKR]/.test(e.key)).length +
         noteWeek("im/pi/") * 2 +
         noteWeek("im/keigochk/") * 2 +
-        noteWeek("im/kansai/") * 2,
-      href: "#immersion/science",
-      cta: "去練 PI 結構輸入",
+        noteWeek("im/kansai/") * 2 +
+        actWeek("path/act/focus/") * 2,
+      href: "#train/particles/1",
+      cta: "去練助詞／音讀／PI",
     },
     {
-      name: "流暢度發展（4/3/2・極速反應）",
+      name: "流暢度發展（4/3/2・CPM・極速反應）",
       count:
         thisWeek.filter((e) => e.ms > 0 && e.ms <= 1500 && e.grade >= 3)
           .length +
         noteWeek("im/fluency/") * 5 +
+        actWeek("path/act/fluency/") * 3 +
         Object.entries(s.notes).filter(
           ([k, v]) => k.startsWith("reflex/") && v.includes(today),
         ).length *
           2,
       href: "#immersion/science",
-      cta: "跑一輪 4/3/2 口說",
+      cta: "跑一輪 4/3/2 口說或 CPM 讀速",
     },
   ];
   const strandTotal = strands.reduce((sum, x) => sum + x.count, 0);
@@ -320,8 +332,10 @@ function App({ initialState }: { initialState: State }) {
               </div>
             </div>
             <a className="course-entry" href="#path">
-              <b>從零到精通</b>
-              <span>八階段學習路徑 · 聽說讀寫 · 過關檢核 →</span>
+              <b>從零到精通（小白 ➔ 母語聽說讀寫全方案）</b>
+              <span>
+                八階段深度教學法 · 五道去中文化天花板 · 十大訓練器 · 全階段學習資料 →
+              </span>
             </a>
             <a className="course-entry immersion-entry" href="#immersion">
               <b>★　真實日語沉浸室</b>

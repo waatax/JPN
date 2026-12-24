@@ -474,7 +474,100 @@ export const dictation = (kanji: string, yomi: string, typed: string) => {
   return y.rate > x.rate ? y : x;
 };
 
-// ---------- 作文檢查 ----------
+// 支援漢字與假名自由混寫的智慧聽寫比對：每個帶讀音詞塊可各自選擇漢字或假名形，再以最佳目標逐字比對
+function advanceLcs(prev: number[], word: string, typed: string[]) {
+  let row = prev.slice();
+  for (const ch of [...word]) {
+    const next = new Array(typed.length + 1).fill(0);
+    next[0] = row[0];
+    for (let j = 1; j <= typed.length; j++) {
+      next[j] =
+        ch === typed[j - 1]
+          ? row[j - 1] + 1
+          : Math.max(row[j], next[j - 1]);
+    }
+    row = next;
+  }
+  return row;
+}
+
+export function dictationSmart(parts: [string, string][], typed: string) {
+  const tokens = parts
+    .map(([a, b]) => [norm(a), norm(b)] as [string, string])
+    .filter(([a]) => a.length > 0);
+  const bChars = [...norm(typed)];
+  const rows: number[][] = [new Array(bChars.length + 1).fill(0)];
+  const branch: { opt: number; prevRow: number[]; outRow: number[] }[][] = [];
+  for (const [surf, yomi] of tokens) {
+    const prev = rows[rows.length - 1];
+    const r0 = advanceLcs(prev, surf, bChars);
+    if (!yomi || yomi === surf) {
+      rows.push(r0);
+      branch.push([{ opt: 0, prevRow: prev, outRow: r0 }]);
+      continue;
+    }
+    const r1 = advanceLcs(prev, yomi, bChars);
+    const merged = r0.map((v, j) => (r1[j] > v ? r1[j] : v));
+    rows.push(merged);
+    branch.push([
+      { opt: 0, prevRow: prev, outRow: r0 },
+      { opt: 1, prevRow: prev, outRow: r1 },
+    ]);
+  }
+  // 回溯每個詞塊的最佳表面形（漢字或假名）
+  const chosen: string[] = new Array(tokens.length);
+  let j = bChars.length;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const [surf, yomi] = tokens[i];
+    const opts = branch[i];
+    const pickIdx =
+      opts.length === 2 && opts[1].outRow[j] > opts[0].outRow[j] ? 1 : 0;
+    const w = pickIdx === 1 ? yomi : surf;
+    chosen[i] = w;
+    // 回推此詞塊消耗掉的 typed 長度，使前一詞塊對齊正確位置
+    const targetScore = opts[pickIdx].outRow[j];
+    const prevRow = opts[pickIdx].prevRow;
+    let bestK = j;
+    for (let k = j; k >= 0; k--) {
+      const sub = advanceLcs([0, ...new Array(j - k).fill(0)], w, bChars.slice(k, j));
+      if (prevRow[k] + sub[j - k] === targetScore) {
+        bestK = k;
+        break;
+      }
+    }
+    j = bestK;
+  }
+  const bestTarget = chosen.join("");
+  const plainTarget = tokens.map(([a]) => a).join("");
+  const yomiTarget = tokens.map(([a, b]) => b || a).join("");
+  const candidates = [
+    diff(bestTarget, typed),
+    diff(plainTarget, typed),
+    diff(yomiTarget, typed),
+  ];
+  return candidates.reduce((best, cur) => (cur.rate > best.rate ? cur : best));
+}
+
+// ---------- 作文檢查與漢字比例 ----------
+export function kanjiRatio(text: string) {
+  const clean = text.replace(/[\s、。！？「」『』（）(),.!?\n]/g, "");
+  const total = [...clean].length;
+  const kanji = [...clean].filter((c) => /[一-鿿々]/.test(c)).length;
+  const pct = total ? Math.round((kanji * 100) / total) : 0;
+  let note = "字數尚少，寫滿 40 字後再看漢字比例參考。";
+  if (total >= 40) {
+    if (pct > 45)
+      note =
+        "漢字比例偏高（>45%），讀起來可能較生硬像公文；試著把部分副詞、補助動詞或常用詞改寫平假名（例：事→こと、時→とき、下さい→ください、美味しい→おいしい）。";
+    else if (pct < 15)
+      note =
+        "漢字比例偏低（<15%），初級階段正常；中高級文章可適度使用常用漢字提升閱讀掃視速度。";
+    else
+      note =
+        "漢字比例落在自然區間（15%–45%；現代日文報刊隨筆多在 25%–35%），視覺呼吸感佳。";
+  }
+  return { kanji, total, pct, note };
+}
 const shin =
   "學学國国會会體体來来對対發発經経實実當当應応點点氣気圖図廣広讀読寫写賣売變変邊辺歸帰觀観關関歡歓權権勸勧價価兒児圓円單単彈弾戰戦獨独擇択澤沢驛駅譯訳釋釈擔担膽胆聲声藝芸萬万與与餘余傳伝轉転團団壓圧圍囲醫医榮栄營営鹽塩櫻桜假仮畫画繪絵擴拡覺覚樂楽藥薬卷巻陷陥舊旧據拠擧挙狹狭區区驅駆徑径輕軽繼継雞鶏檢検險険驗験劍剣顯顕嚴厳效効號号濟済齋斎劑剤雜雑參参慘惨贊賛殘残絲糸齒歯辭辞濕湿壽寿收収從従澀渋獸獣縱縦處処將将稱称燒焼條条狀状乘乗淨浄剩剰疊畳繩縄孃嬢讓譲釀醸觸触寢寝愼慎眞真盡尽粹粋醉酔穗穂隨随髓髄數数靜静齊斉攝摂專専淺浅踐践錢銭潛潜纖繊雙双壯壮搜捜插挿爭争總総裝装藏蔵臟臓屬属續続帶帯滯滞臺台遲遅晝昼蟲虫廳庁鐵鉄黨党稻稲燈灯德徳腦脳惱悩拜拝廢廃拔抜濱浜祕秘冰氷佛仏拂払步歩寶宝豐豊沒没每毎默黙搖揺謠謡樣様賴頼亂乱覽覧龍竜兩両獵猟綠緑淚涙禮礼靈霊齡齢戀恋勞労爐炉樓楼錄録灣湾黃黄黑黒溫温說説稅税閱閲銳鋭內内歲歳戶戸查査產産麵麺麥麦橫横曆暦歷歴舍舎顏顔鬥闘";
 export const shinjitai = new Map<string, string>();
@@ -545,6 +638,48 @@ export function proof(text: string): Tip[] {
       break;
     }
   }
+  const keigoBad: string[] = [];
+  if (/おっしゃられ|ご覧になられ|お越しになられ|お見えになられ/.test(text))
+    keigoBad.push("疑似二重敬語（如 おっしゃられる ➔ おっしゃる）");
+  if (/よろしかったでしょうか/.test(text))
+    keigoBad.push("バイト敬語「よろしかったでしょうか」➔「よろしいでしょうか」");
+  if (/ご苦労様/.test(text))
+    keigoBad.push("「ご苦労様」為上對下用語，對同事主管請改用「お疲れ様です」");
+  if (/了解しました|了解いたしました/.test(text))
+    keigoBad.push(
+      "「了解」對主管或客戶略顯輕率，建議改用「承知いたしました／かしこまりました」",
+    );
+  if (keigoBad.length)
+    tips.push({ title: "敬語檢核", detail: keigoBad.join("；") });
+
+  const transBad: string[] = [];
+  if ((text.match(/ことができ/g) ?? []).length >= 2)
+    transBad.push("「ことができる」重複偏多，可改用動詞可能形更俐落");
+  if (/を行うこと|を開始すること|することを決定/.test(text))
+    transBad.push("名詞化動詞疊加（〜を行うこと等），試著改回單純動詞句");
+  if (/とても多い/.test(text))
+    transBad.push("「とても多い」偏中文直譯，改用「多くの／たくさんの」更自然");
+  if (/[るた]原因で/.test(text))
+    transBad.push("「〜原因で」偏中文直譯，改用「〜ため／〜ので／〜のせいで」");
+  if (transBad.length)
+    tips.push({ title: "翻譯腔", detail: transBad.join("；") });
+
+  if (lines.some((l) => /[^\s、。]+の[^\s、。]+の[^\s、。]+の/.test(l)))
+    tips.push({
+      title: "「の」連鎖",
+      detail:
+        "有句子連續出現 3 個以上「の」，易讓修飾關係模糊，建議改寫部分為動詞修飾子句。",
+    });
+
+  const homo = [
+    ...new Set(text.match(/愛人|手紙|汽車|適当|微妙/g) ?? []),
+  ];
+  if (homo.length)
+    tips.push({
+      title: "同形異義確認",
+      detail: `文中出現高危同形詞（${homo.join("、")}），請確認使用的是日文原意（如 愛人＝婚外情人、手紙＝信件、汽車＝火車、適当＝口語常表敷衍、微妙＝不太行）。`,
+    });
+
   return tips;
 }
 export const count = (s: string) => s.replace(/\s/g, "").length;

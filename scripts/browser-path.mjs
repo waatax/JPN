@@ -158,6 +158,32 @@ try {
   await open("train/speak/2", "口說");
   await audit("speak");
 
+  // 新增三大訓練器（助詞與自他動詞、漢字音讀與新字體、自然搭配與校訂）與讀物盲聽／CPM 驗證
+  await open("train/particles/3", "助詞與自他動詞");
+  await page.locator(".stack button").first().click();
+  await page.locator(".diag-box").waitFor();
+  await audit("particles");
+
+  await open("train/kanji/listen", "漢字音讀與新字體防雷");
+  await page.locator(".stack button").first().click();
+  await page.locator(".diag-box").waitFor();
+  await audit("kanji");
+
+  await open("train/collocations/polish", "自然搭配詞與母語校訂");
+  await page.locator(".stack button").first().click();
+  await page.locator(".diag-box").waitFor();
+  await audit("collocations");
+
+  // 分級讀物盲聽與 CPM 計時驗證
+  await open("train/read/1a", "はじめまして");
+  await page.getByLabel("盲聽模式（遮蔽日文文字）").check();
+  await page.locator(".blind-mask").first().waitFor();
+  await page.getByLabel("盲聽模式（遮蔽日文文字）").uncheck();
+  await button("計時直讀（測 CPM）").click();
+  await button("讀完了，計算讀速 →").click();
+  await page.getByText(/本次讀速/).waitFor();
+  await audit("reader-cpm");
+
   // 成績與草稿重新整理後仍在，過關數正確
   await page.reload();
   await open("path/2", stages[2].name);
@@ -172,6 +198,9 @@ try {
     ["path", "從零到精通"],
     ["path/2", stages[2].name],
     ["train/kana", "假名快認"],
+    ["train/particles/1", "助詞與自他動詞"],
+    ["train/kanji", "漢字音讀與新字體防雷"],
+    ["train/collocations", "自然搭配詞與母語校訂"],
     ["train/read", "分級讀物"],
     ["train/read/7a", "間"],
     ["train/write/5", "寫作"],

@@ -11,7 +11,9 @@ import {
   shortForm,
   asks,
   dictation,
+  dictationSmart,
   proof,
+  kanjiRatio,
   shinjitai,
   count,
 } from "../src/language.ts";
@@ -26,6 +28,24 @@ import {
   total,
   forecast,
 } from "../src/path-data.ts";
+import {
+  fiveWalls,
+  stageMastery,
+  parseProfile,
+  serializeProfile,
+  asymmetryAdvice,
+} from "../src/mastery-curriculum.ts";
+import {
+  particleTiers,
+  onyomiRules,
+  onyomiQuiz,
+  kanjiListenQuiz,
+  shinjitaiQuiz,
+  homographQuiz,
+  collocationDecks,
+  readerNotes,
+  speakingFillers,
+} from "../src/train-data.ts";
 const audio = (id) =>
   assert(fs.statSync(`public/audio/${id}.mp3`).size > 500, id);
 
@@ -211,6 +231,11 @@ test("eight stages cover four skills with working routes", () => {
     if (["write", "speak"].includes(a)) return !!stages[b];
     if (a === "dictation") return b >= 1 && b <= 7;
     if (a === "verbs") return b >= 1 && b <= 4;
+    if (a === "particles") return b >= 1 && b <= 4;
+    if (a === "kanji")
+      return !b || ["onyomi", "listen", "shinjitai", "homograph"].includes(b);
+    if (a === "collocations")
+      return !b || collocationDecks.some((d) => d.id === b);
     return ["kana", "ears"].includes(a);
   };
   stages.forEach((s, n) => {
@@ -258,4 +283,105 @@ test("daily plan adds up and rotates all four skills", () => {
   assert.equal(tally(notes, "2026-01-15").聽, 5);
   assert.deepEqual(forecast(1, 300, 60), [0, 0]);
   assert.deepEqual(forecast(1, 40, 60), [0, 10]);
+});
+
+test("smart mixed kanji/kana dictation and enhanced writing diagnostics", () => {
+  const sample = "台湾{たいわん}から来{き}ました。";
+  assert.equal(dictationSmart(ruby(sample), "台湾から来ました").rate, 100);
+  assert.equal(dictationSmart(ruby(sample), "たいわんからきました").rate, 100);
+  assert.equal(dictationSmart(ruby(sample), "台湾からきました").rate, 100);
+  assert.equal(dictationSmart(ruby(sample), "たいわんから来ました").rate, 100);
+  assert(dictationSmart(ruby(sample), "台湾から来ます").rate < 100);
+  for (const t of texts)
+    for (const [ja] of t.lines) {
+      assert.equal(dictationSmart(ruby(ja), plain(ja)).rate, 100, t.id);
+      assert.equal(dictationSmart(ruby(ja), reading(ja)).rate, 100, t.id);
+    }
+
+  const titles = (x) => proof(x).map((t) => t.title);
+  assert(titles("先生がおっしゃられました。").includes("敬語檢核"));
+  assert(titles("了解しました。ご苦労様です。").includes("敬語檢核"));
+  assert(titles("とても多い人が来ることができる。見ることができる。").includes("翻譯腔"));
+  assert(titles("日本の会社の社員の意見の資料です。").includes("「の」連鎖"));
+  assert(titles("手紙を買いました。").includes("同形異義確認"));
+
+  const kr = kanjiRatio("日本語の勉強を毎日続けていますが、聞く力と話す力の差が大きいと感じています。");
+  assert(kr.total >= 30 && kr.pct > 20 && kr.pct < 60);
+});
+
+test("zero-to-native mastery curriculum, asymmetry prescription and three new trainers are valid", () => {
+  assert.equal(fiveWalls.length, 5);
+  assert.equal(stageMastery.length, 8);
+  stageMastery.forEach((m, idx) => {
+    assert.equal(m.stage, idx);
+    assert(m.l1Switch && m.weeklyRhythm);
+    for (const sk of skills) {
+      assert(
+        m.protocols[sk].method &&
+          m.protocols[sk].routine &&
+          m.protocols[sk].pitfall,
+        `${idx}-${sk}`,
+      );
+    }
+    assert(m.syllabus.length >= 2, String(idx));
+    assert(m.materials.length >= 5, String(idx));
+    for (const mat of m.materials) {
+      assert(mat.name && mat.note);
+      if (mat.href)
+        assert(
+          mat.href.startsWith("https://") || mat.href.startsWith("#"),
+          mat.href,
+        );
+    }
+  });
+
+  const prof = parseProfile(serializeProfile({ 聽: 2, 說: 1, 讀: 5, 寫: 2 }));
+  assert.deepEqual(prof, { 聽: 2, 說: 1, 讀: 5, 寫: 2 });
+  assert.equal(parseProfile("bad"), null);
+  const adv = asymmetryAdvice(prof);
+  assert.equal(adv.weakSkill, "說");
+  assert.equal(adv.strongSkill, "讀");
+  assert.equal(adv.gap, 4);
+  for (const m of [15, 30, 60, 120]) {
+    const plan = dailyPlan(4, m, 0, prof);
+    assert.equal(
+      plan.reduce((a, x) => a + x.minutes, 0),
+      m,
+    );
+    assert(plan.every((x) => x.minutes > 0));
+  }
+
+  // 助詞・漢字・搭配詞三大新訓練器完整度與離線音檔驗證
+  assert.equal(particleTiers.length, 4);
+  const allChoice = [
+    ...particleTiers.flatMap((t) => t.items),
+    ...onyomiQuiz,
+    ...kanjiListenQuiz,
+    ...shinjitaiQuiz,
+    ...homographQuiz,
+    ...collocationDecks.flatMap((d) => d.items),
+  ];
+  assert.equal(new Set(allChoice.map((x) => x.id)).size, allChoice.length);
+  assert.equal(particleTiers.reduce((n, t) => n + t.items.length, 0), 48);
+  assert.equal(onyomiRules.length, 8);
+  assert.equal(onyomiQuiz.length, 16);
+  assert.equal(kanjiListenQuiz.length, 16);
+  assert.equal(shinjitaiQuiz.length, 16);
+  assert.equal(homographQuiz.length, 20);
+  assert.equal(collocationDecks.length, 3);
+  assert.equal(collocationDecks.reduce((n, d) => n + d.items.length, 0), 37);
+
+  for (const q of allChoice) {
+    assert(q.prompt && q.zh && q.trap && q.why, q.id);
+    assert(q.options.length === 3, q.id);
+    assert(q.options[q.answer], q.id);
+    assert.equal(new Set(q.options).size, 3, q.id);
+    if (q.audio) audio(q.audio);
+  }
+  for (const q of kanjiListenQuiz) assert(q.audio, q.id);
+  for (const q of homographQuiz) assert(q.audio, q.id);
+  for (const t of texts) {
+    assert(readerNotes[t.id] && readerNotes[t.id].takeaways.length >= 3, t.id);
+  }
+  assert.equal(speakingFillers.length, 3);
 });

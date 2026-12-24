@@ -1,6 +1,6 @@
 {
   "name": "jpn",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "JPN 東京日語散步",
   "scripts": {
     "test": "node scripts/content.mjs && node --test scripts/test.mjs scripts/path-test.mjs",

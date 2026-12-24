@@ -11,7 +11,18 @@ import {
   total,
   forecast,
   type Item,
+  type Skill,
 } from "./path-data";
+import {
+  fiveWalls,
+  stageMastery,
+  parseProfile,
+  serializeProfile,
+  asymmetryAdvice,
+  type MaterialItem,
+  type SkillProfile,
+} from "./mastery-curriculum";
+
 type Props = { s: State; save: (p: Partial<State>) => Promise<void> };
 export const best = (s: State, key: string) =>
   Number(s.notes["path/best/" + key] || 0);
@@ -36,21 +47,36 @@ const drill = (key: string, n: number) => {
 };
 const dayNumber = () => Math.floor(Date.parse(day()) / 86400000);
 
-function setStage(s: State, save: Props["save"], n: number, reset: boolean) {
-  const notes: State["notes"] = { ...s.notes, "path/stage": String(n) };
+function setStage(
+  s: State,
+  save: Props["save"],
+  n: number,
+  reset: boolean,
+  extra: Record<string, string> = {},
+) {
+  const notes: State["notes"] = {
+    ...s.notes,
+    ...extra,
+    "path/stage": String(n),
+  };
   // 重新定級時，把累計時數對齊該階起點；過關升級則保留實際累計
   if (reset)
     notes["path/base"] = String(Math.max(0, stages[n].hours[0] - logged(s)));
   return save({ notes });
 }
+
 export function Today({ s, save }: Props) {
   const n = stageOf(s),
-    minutes = Number(s.notes["path/minutes"] || 30);
+    minutes = Number(s.notes["path/minutes"] || 30),
+    profile = parseProfile(s.notes["path/profile"]);
   if (n < 0)
     return (
       <section className="path-start">
         <h2>從零到精通，先找到你的起點</h2>
-        <p>八個階段，每天一份聽說讀寫計畫。完全沒學過，直接從第 0 階開始。</p>
+        <p>
+          八個階段、十大基本功訓練器、每日聽說讀寫計畫。完全沒學過，直接從第 0
+          階開始。
+        </p>
         <div className="row">
           <button
             className="primary"
@@ -67,7 +93,8 @@ export function Today({ s, save }: Props) {
   const key = "path/day/" + day(),
     done = (s.notes[key] || "").split(",").filter(Boolean);
   const has = (x: Item) => done.some((d) => d.startsWith(x.skill + ":"));
-  const plan = dailyPlan(n, minutes, dayNumber());
+  const plan = dailyPlan(n, minutes, dayNumber(), profile);
+  const adv = profile ? asymmetryAdvice(profile) : null;
   return (
     <section className="path-start">
       <div className="heading">
@@ -76,11 +103,21 @@ export function Today({ s, save }: Props) {
           第 {n} 階　{stages[n].name} →
         </a>
       </div>
+      {adv && adv.gap >= 2 && (
+        <p className="asymmetry-note">
+          <strong>偏科補齊啟動中：</strong>
+          優先以第 {adv.weakLv} 階任務補強「{adv.weakSkill}」（
+          <a href="#path/test">重測校準</a>）
+        </p>
+      )}
       <ul className="plan">
         {plan.map((x) => (
           <li key={x.skill} className={has(x) ? "on" : ""}>
             <b>{x.skill}</b>
-            <a href={"#" + x.href}>{x.label}</a>
+            <a href={"#" + x.href}>
+              {x.label}
+              {x.stageTag !== undefined && `（補第 ${x.stageTag} 階）`}
+            </a>
             <span>{x.minutes} 分</span>
             <button
               aria-pressed={has(x)}
@@ -123,38 +160,100 @@ export function Today({ s, save }: Props) {
     </section>
   );
 }
+
 function Placement({ s, save }: Props) {
   const [n, go] = useState(0),
     [i, step] = useState(0),
     [right, add] = useState(0),
     [end, finish] = useState(-1),
-    [order, mix] = useState(() => shuffle([0, 1, 2]));
-  if (end >= 0)
+    [order, mix] = useState(() => shuffle([0, 1, 2])),
+    [profile, setProfile] = useState<SkillProfile | null>(null);
+
+  if (end >= 0) {
+    const activeProfile: SkillProfile = profile ?? {
+      聽: Math.max(0, end - (end > 2 ? 1 : 0)),
+      說: Math.max(0, end - (end > 1 ? 1 : 0)),
+      讀: end,
+      寫: Math.max(0, end - (end > 1 ? 1 : 0)),
+    };
+    const adv = asymmetryAdvice(activeProfile);
     return (
-      <section>
-        <h2>
-          建議從第 {end} 階「{stages[end].name}」開始
-        </h2>
-        <p>
-          這個測驗只看閱讀和語感。
-          {end > 1 && "如果你很少開口或動筆，說和寫請從前一階的任務做起。"}
-        </p>
-        <div className="row">
+      <>
+        <section>
+          <h2>
+            建議從第 {end} 階「{stages[end].name}」開始
+          </h2>
+          <p>
+            這個測驗只看閱讀和語感。
+            {end > 1 && "如果你很少開口或動筆，說和寫請從前一階的任務做起。"}
+          </p>
+          <div className="row">
+            <button
+              className="primary"
+              onClick={async () => {
+                await setStage(s, save, end, true, { "path/profile": "" });
+                location.hash = "path/" + end;
+              }}
+            >
+              從第 {end} 階開始
+            </button>
+            <a className="btn" href="#path">
+              自己選階段
+            </a>
+          </div>
+        </section>
+        <section>
+          <h2>四技偏科細部校準（繁中學習者必做）</h2>
+          <p>
+            繁中母語者常因漢字優勢讓「讀」超前「聽・說・寫」1～2
+            階。依你目前的真實體感調整四技所在階段，系統會為弱項自動調配每日補齊任務：
+          </p>
+          <div className="profile-grid">
+            {skills.map((sk) => (
+              <label key={sk}>
+                <strong>{sk}</strong>
+                <select
+                  aria-label={sk + "目前程度"}
+                  value={activeProfile[sk]}
+                  onChange={(e) =>
+                    setProfile({
+                      ...activeProfile,
+                      [sk]: Number(e.target.value),
+                    })
+                  }
+                >
+                  {stages.map((st, idx) => (
+                    <option key={idx} value={idx}>
+                      第 {idx} 階 {st.name}（{st.level}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <aside className="diag-box">
+            <p>
+              <strong>診斷結果：</strong>
+              {adv.summary}
+            </p>
+            <p>{adv.action}</p>
+          </aside>
           <button
+            type="button"
             className="primary"
             onClick={async () => {
-              await setStage(s, save, end, true);
-              location.hash = "path/" + end;
+              await setStage(s, save, adv.recommended, true, {
+                "path/profile": serializeProfile(activeProfile),
+              });
+              location.hash = "path/" + adv.recommended;
             }}
           >
-            從第 {end} 階開始
+            套用四技平衡處方（主進度第 {adv.recommended} 階）→
           </button>
-          <a className="btn" href="#path">
-            自己選階段
-          </a>
-        </div>
-      </section>
+        </section>
+      </>
     );
+  }
   const item = placement[n][i];
   function answer(k: number) {
     const hits = right + (k === 0 ? 1 : 0);
@@ -189,8 +288,41 @@ function Placement({ s, save }: Props) {
     </section>
   );
 }
+
+function MaterialList({ items }: { items: MaterialItem[] }) {
+  return (
+    <ul className="mat-list">
+      {items.map((m) => (
+        <li key={m.category + m.name}>
+          <div className="mat-head">
+            <span className="pill">{m.category}</span>
+            <span className={m.free ? "tag-free" : "tag-ref"}>
+              {m.free ? "免費／站內" : "經典參考書／付費服務"}
+            </span>
+          </div>
+          <strong>
+            {m.href ? (
+              m.href.startsWith("http") ? (
+                <a href={m.href} target="_blank" rel="noreferrer">
+                  {m.name} ↗
+                </a>
+              ) : (
+                <a href={m.href}>{m.name} →</a>
+              )
+            ) : (
+              m.name
+            )}
+          </strong>
+          <p>{m.note}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function StagePage({ s, save, n }: Props & { n: number }) {
   const x = stages[n],
+    deep = stageMastery[n],
     list = gates(n),
     ok = passed(s, n),
     now = stageOf(s);
@@ -217,6 +349,19 @@ function StagePage({ s, save, n }: Props & { n: number }) {
         累計 {x.hours[0]}～{x.hours[1]}
         {n === stages.length - 1 && " 以上"} 小時　·　{x.words}
       </p>
+
+      <section className="callout-switch">
+        <h2>本階去中文化分水嶺與每週節奏</h2>
+        <p>
+          <strong>去中文化策略：</strong>
+          {deep.l1Switch}
+        </p>
+        <p>
+          <strong>每週 6＋1 實戰節奏：</strong>
+          {deep.weeklyRhythm}
+        </p>
+      </section>
+
       <div className="four">
         {skills.map((k, i) => (
           <section key={k}>
@@ -231,9 +376,44 @@ function StagePage({ s, save, n }: Props & { n: number }) {
                 </li>
               ))}
             </ul>
+            <details>
+              <summary>本階「{k}」教學法與避坑</summary>
+              <p>
+                <b>方法：</b>
+                {deep.protocols[k].method}
+              </p>
+              <p>
+                <b>做法：</b>
+                {deep.protocols[k].routine}
+              </p>
+              <p>
+                <b>避坑：</b>
+                {deep.protocols[k].pitfall}
+              </p>
+            </details>
           </section>
         ))}
       </div>
+
+      <section>
+        <h2>本階核心語言課綱（直通站內練習）</h2>
+        <div className="wall-grid">
+          {deep.syllabus.map((mod) => (
+            <div key={mod.title} className="wall-card">
+              <h3>{mod.title}</h3>
+              <ul>
+                {mod.points.map((pt) => (
+                  <li key={pt}>{pt}</li>
+                ))}
+              </ul>
+              <a className="btn" href={"#" + mod.href}>
+                {mod.cta} →
+              </a>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section>
         <h2>本階重點</h2>
         <ul>
@@ -246,6 +426,7 @@ function StagePage({ s, save, n }: Props & { n: number }) {
           {x.trap}
         </p>
       </section>
+
       <section>
         <h2>
           過關檢核　{ok.filter(Boolean).length} / {list.length}
@@ -310,6 +491,15 @@ function StagePage({ s, save, n }: Props & { n: number }) {
           </button>
         )}
       </section>
+
+      <section>
+        <h2>本階學習資料全方案</h2>
+        <p>
+          依「站內主力、聽力影音、閱讀書單、工具語料庫、輸出管道」整理本階經查證之免費與經典教材：
+        </p>
+        <MaterialList items={deep.materials} />
+      </section>
+
       <section>
         <h2>免費教材</h2>
         <ul>
@@ -337,10 +527,23 @@ function StagePage({ s, save, n }: Props & { n: number }) {
     </>
   );
 }
+
+const MAT_CATS = [
+  "全部",
+  "站內主力",
+  "聽力與影音",
+  "閱讀與書單",
+  "工具與語料庫",
+  "口說與寫作輸出",
+] as const;
+
 export default function Path({ s, save, at }: Props & { at?: string }) {
   const now = stageOf(s),
     [goal, aim] = useState(4),
-    minutes = Number(s.notes["path/minutes"] || 30);
+    [matStage, setMatStage] = useState(Math.max(0, now)),
+    [matCat, setMatCat] = useState<(typeof MAT_CATS)[number]>("全部"),
+    minutes = Number(s.notes["path/minutes"] || 30),
+    profile = parseProfile(s.notes["path/profile"]);
   if (at === "test")
     return (
       <>
@@ -356,13 +559,46 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
     [lo, hi] = forecast(goal, hoursOf(s), minutes);
   const span = (m: number) =>
     m < 12 ? m + " 個月" : (m / 12).toFixed(1).replace(".0", "") + " 年";
+  const stageMats = stageMastery[matStage].materials.filter(
+    (m) => matCat === "全部" || m.category === matCat,
+  );
+  const adv = profile ? asymmetryAdvice(profile) : null;
+
   return (
     <>
       <h1>從零到精通</h1>
       <p className="lead">
-        八個階段，每階都有聽、說、讀、寫的目標、練習和過關標準。
+        八階段四技教學主幹 × 五道去中文化天花板 × 十大基本功訓練器 ×
+        全階段免費與經典學習資料方案。
       </p>
       <Today s={s} save={save} />
+
+      {adv && profile && (
+        <section>
+          <h2>你的四技偏科診斷</h2>
+          <div className="row">
+            {skills.map((sk) => (
+              <span key={sk} className="pill">
+                {sk}：第 {profile[sk]} 階（{stages[profile[sk]].level}）
+              </span>
+            ))}
+          </div>
+          <p>{adv.summary}</p>
+          <p>{adv.action}</p>
+          <div className="row">
+            <a className="btn" href="#path/test">
+              重新測起點與校準
+            </a>
+            <button
+              type="button"
+              onClick={() => save({ notes: { ...s.notes, "path/profile": "" } })}
+            >
+              關閉偏科覆寫
+            </button>
+          </div>
+        </section>
+      )}
+
       <ol className="ladder">
         {stages.map((x, n) => {
           const ok = passed(s, n);
@@ -385,8 +621,105 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
         })}
       </ol>
       <p>
-        <a href="#path/test">不確定自己在哪一階？測起點 →</a>
+        <a href="#path/test">不確定自己在哪一階或有偏科？測起點與四技校準 →</a>
       </p>
+
+      <section>
+        <h2>從小白到母語：五道必破天花板與去中文化分水嶺</h2>
+        <p>
+          多數繁中學習者不是不努力，而是在以下五道轉換點用舊方法硬撐。點進對應訓練直接破壁：
+        </p>
+        <div className="wall-grid">
+          {fiveWalls.map((w) => (
+            <article key={w.id} className="wall-card">
+              <small className="eyebrow">
+                {w.stages}　·　{w.hours}
+              </small>
+              <h3>{w.title}</h3>
+              <p>
+                <b>去中文化指標：</b>
+                {w.l1Switch}
+              </p>
+              <p>
+                <b>典型卡關：</b>
+                {w.symptom}
+              </p>
+              <p>
+                <b>破壁解法：</b>
+                {w.breakthrough}
+              </p>
+              <a className="btn" href={"#" + w.href}>
+                {w.cta} →
+              </a>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>十大基本功練習</h2>
+        <p>
+          從假名音拍、助詞自他動詞、漢字音讀防雷，一路涵蓋到分級讀物連播 CPM、自然搭配詞校訂、三稿寫作與壓縮口說：
+        </p>
+        <div className="row">
+          {[
+            ["kana", "1. 假名快認"],
+            ["ears", "2. 聽音辨義"],
+            ["particles/" + Math.min(4, Math.max(1, now)), "3. 助詞與自他動詞"],
+            ["kanji", "4. 漢字音讀與防雷"],
+            ["verbs/" + Math.min(4, Math.max(1, now)), "5. 動詞活用"],
+            ["dictation/" + Math.max(1, now), "6. 智慧聽寫"],
+            ["read", "7. 分級讀物・CPM"],
+            ["collocations", "8. 自然搭配與校訂"],
+            ["write/" + Math.max(0, now), "9. 寫作與診斷"],
+            ["speak/" + Math.max(0, now), "10. 壓縮口說"],
+          ].map(([h, l]) => (
+            <a key={h} className="btn" href={"#train/" + h}>
+              {l}
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>全階段學習資料方案總覽</h2>
+        <p>
+          不知道這個程度該聽什麼播客、看什麼書、查哪本辭典？選擇階段與資源分類，取得完整免費開放資源與經典案頭書清單：
+        </p>
+        <div className="row">
+          <label>
+            檢視階段{" "}
+            <select
+              aria-label="學習資料階段"
+              value={matStage}
+              onChange={(e) => setMatStage(Number(e.target.value))}
+            >
+              {stages.map((st, idx) => (
+                <option key={idx} value={idx}>
+                  第 {idx} 階 {st.name}（{st.level}）
+                </option>
+              ))}
+            </select>
+          </label>
+          {MAT_CATS.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              aria-pressed={matCat === cat}
+              onClick={() => setMatCat(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+        <MaterialList items={stageMats} />
+        <p>
+          <a href={"#path/" + matStage}>
+            查看第 {matStage} 階完整四技教學法與過關標準 →
+          </a>
+        </p>
+      </section>
+
       <section>
         <h2>最近四週的四技時間</h2>
         {sum ? (
@@ -449,24 +782,6 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
           JLPT 不考說和寫，N1 合格大約落在第 5
           階。成年後開始學，口音和直覺仍可能和母語者不同，不影響你精準、自在地使用日語。
         </p>
-      </section>
-      <section>
-        <h2>基本功練習</h2>
-        <div className="row">
-          {[
-            ["kana", "假名快認"],
-            ["ears", "聽音辨義"],
-            ["verbs/1", "動詞活用"],
-            ["dictation/1", "聽寫"],
-            ["read", "分級讀物"],
-            ["write/" + Math.max(0, now), "寫作"],
-            ["speak/" + Math.max(0, now), "口說"],
-          ].map(([h, l]) => (
-            <a key={h} className="btn" href={"#train/" + h}>
-              {l}
-            </a>
-          ))}
-        </div>
       </section>
     </>
   );

@@ -136,6 +136,7 @@ export const stages: Stage[] = [
       ],
       寫: [
         t("動詞活用：禮貌體", "train/verbs/1"),
+        t("基礎助詞路標", "train/particles/1"),
         t("五句日記", "train/write/1"),
       ],
     },
@@ -221,10 +222,12 @@ export const stages: Stage[] = [
       ],
       讀: [
         t("分級讀物・第 2 階", "train/read/2a"),
+        t("漢字音讀與新字體防雷", "train/kanji"),
         t("句庫：請求、感受、健康", "library"),
       ],
       寫: [
         t("動詞活用：普通體與て形", "train/verbs/2"),
+        t("期限・授受視點助詞", "train/particles/2"),
         t("改約訊息", "train/write/2"),
       ],
     },
@@ -308,6 +311,7 @@ export const stages: Stage[] = [
       ],
       寫: [
         t("動詞活用：可能、意向、條件", "train/verbs/3"),
+        t("自他動詞成對破壁", "train/particles/3"),
         t("經驗文", "train/write/3"),
       ],
     },
@@ -391,6 +395,7 @@ export const stages: Stage[] = [
       ],
       讀: [
         t("分級讀物・第 4 階", "train/read/4a"),
+        t("高階複合助詞與論理接續", "train/particles/4"),
         t("雜誌與擬態語", "immersion/magazine"),
       ],
       寫: [
@@ -477,6 +482,7 @@ export const stages: Stage[] = [
       ],
       讀: [
         t("分級讀物・第 5 階", "train/read/5a"),
+        t("自然搭配詞與近義語感", "train/collocations"),
         t("N1 與日本語検定練習", "exam"),
       ],
       寫: [t("摘要 80 字", "train/write/5"), t("精讀後改寫", "read/4")],
@@ -560,7 +566,11 @@ export const stages: Stage[] = [
         t("分級讀物・第 6 階", "train/read/6a"),
         t("商務場景與評量", "read/8"),
       ],
-      寫: [t("一頁提案", "train/write/6"), t("漢検與日本語検定進階", "exam")],
+      寫: [
+        t("一頁提案", "train/write/6"),
+        t("脫翻譯腔母語校訂", "train/collocations/polish"),
+        t("漢検與日本語検定進階", "exam"),
+      ],
     },
     focus: [
       "選一個領域，讀 20 篇同領域文章",
@@ -641,6 +651,7 @@ export const stages: Stage[] = [
       ],
       讀: [
         t("分級讀物・第 7 階", "train/read/7a"),
+        t("類義語精微語感辨析", "train/collocations/nuance"),
         t("日本語検定 1 級、漢検 2 級以上", "exam"),
       ],
       寫: [
@@ -879,29 +890,46 @@ export const placement: { q: string; options: string[]; why: string }[][] = [
 ];
 
 // ---------- 每日計畫 ----------
-export type Item = Task & { skill: Skill | "複習"; minutes: number };
+export type Item = Task & {
+  skill: Skill | "複習";
+  minutes: number;
+  stageTag?: number;
+};
 export function dailyPlan(
   stage: number,
   minutes: number,
   dayIndex: number,
+  profile?: Record<Skill, number> | null,
 ): Item[] {
   const s = stages[stage];
   const review = Math.max(3, Math.round(minutes * 0.15));
   // 時間少時一天只練兩項，隔天換另外兩項，避免每項都碰一下
   const active = minutes < 45 ? (dayIndex % 2 ? [2, 3] : [0, 1]) : [0, 1, 2, 3];
-  const share = active.reduce((n, k) => n + s.mix[k], 0);
+  // 若啟用四技偏科校準，低於主階段的技能獲得較高時間權重並派發對應低階任務
+  const weights = active.map((k) => {
+    const sk = skills[k];
+    const base = s.mix[k];
+    if (!profile) return base;
+    const deficit = Math.max(0, stage - profile[sk]);
+    return base + deficit * 10;
+  });
+  const share = weights.reduce((n, w) => n + w, 0);
   let left = minutes - review;
   const rows = active.map((k, i) => {
     const m =
       i === active.length - 1
         ? left
-        : Math.round(((minutes - review) * s.mix[k]) / share);
+        : Math.round(((minutes - review) * weights[i]) / share);
     left -= m;
-    const list = s.tasks[skills[k]];
+    const sk = skills[k];
+    const targetStage =
+      profile && profile[sk] < stage ? profile[sk] : stage;
+    const list = stages[targetStage].tasks[sk];
     return {
       ...list[Math.floor(dayIndex / (minutes < 45 ? 2 : 1)) % list.length],
-      skill: skills[k],
+      skill: sk,
       minutes: m,
+      ...(targetStage !== stage ? { stageTag: targetStage } : {}),
     };
   });
   return [
