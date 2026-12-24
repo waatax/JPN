@@ -288,14 +288,14 @@ test("real-world immersion studio datasets and lesson isolation are valid", () =
     !d.lessons[0].includes("### 4.2"),
     "lesson 4.1 should not bleed into 4.2",
   );
-  assert(newsCases.length >= 4);
+  assert(newsCases.length >= 7);
   for (const n of newsCases) {
     assert(n.tag.includes("原創虛構"), n.id);
     assert(n.options[n.answer], n.id);
     assert(n.chunks.length >= 3, n.id);
   }
-  assert(soundRules.length >= 3);
-  assert(magazineArticles.length >= 2);
+  assert(soundRules.length >= 4);
+  assert(magazineArticles.length >= 4);
   for (const a of magazineArticles) {
     for (const part of a.parts) {
       if (part.blankId) {
@@ -304,17 +304,17 @@ test("real-world immersion studio datasets and lesson isolation are valid", () =
       }
     }
   }
-  assert(dramaScenes.length >= 4);
-  assert(registerScenarios.length >= 6);
+  assert(dramaScenes.length >= 6);
+  assert(registerScenarios.length >= 8);
   for (const r of registerScenarios) assert.equal(r.levels.length, 5, r.id);
-  assert(keigoChecks.length >= 6);
-  assert(pragmaticMissions.filter((m) => m.category === "讀空氣").length >= 4);
+  assert(keigoChecks.length >= 12);
+  assert(pragmaticMissions.filter((m) => m.category === "讀空氣").length >= 6);
   assert(
-    pragmaticMissions.filter((m) => m.category === "交心劇場").length >= 4,
+    pragmaticMissions.filter((m) => m.category === "交心劇場").length >= 6,
   );
-  assert(emotionLexicon.length >= 30);
-  assert(piItems.length >= 10);
-  assert(fluencyTopics.length >= 6);
+  assert(emotionLexicon.length >= 50);
+  assert(piItems.length >= 18);
+  assert(fluencyTopics.length >= 12);
 });
 import * as planner from "../src/planner.ts";
 import { guide, guideLevels, others, rounds, alerts } from "../src/facts.ts";

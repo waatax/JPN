@@ -184,6 +184,26 @@ try {
   await page.getByText(/本次讀速/).waitFor();
   await audit("reader-cpm");
 
+  // 70 單元文法藍圖、重音韻律專修室、多體裁深度精讀庫驗證
+  await open("train/grammar/3", "全階文法藍圖與類義辨析");
+  await page.locator(".gr-card").first().waitFor();
+  await button("14 大終極類義辨析表").click();
+  await page.locator(".gr-table").first().waitFor();
+  await audit("grammar-contrast");
+
+  await open("train/prosody", "重音與韻律專修室");
+  await page.locator(".pitch-svg").first().waitFor();
+  await button("2. 複合詞與活用重音").click();
+  await page.getByRole("heading", { name: /複合名詞三大重音法則/ }).waitFor();
+  await audit("prosody-compound");
+  await button("4. 整句階梯下降跟讀").click();
+  await page.locator(".downstep-bars").first().waitFor();
+  await audit("prosody-downstep");
+
+  await open("train/read/e5a", "「普通」という名の見えない壁");
+  await page.locator(".para-role").first().waitFor();
+  await audit("anthology-e5a");
+
   // 成績與草稿重新整理後仍在，過關數正確
   await page.reload();
   await open("path/2", stages[2].name);
@@ -198,11 +218,14 @@ try {
     ["path", "從零到精通"],
     ["path/2", stages[2].name],
     ["train/kana", "假名快認"],
+    ["train/prosody", "重音與韻律專修室"],
+    ["train/grammar/3", "全階文法藍圖與類義辨析"],
     ["train/particles/1", "助詞與自他動詞"],
     ["train/kanji", "漢字音讀與新字體防雷"],
     ["train/collocations", "自然搭配詞與母語校訂"],
     ["train/read", "分級讀物"],
     ["train/read/7a", "間"],
+    ["train/read/e5a", "「普通」という名の見えない壁"],
     ["train/write/5", "寫作"],
     ["train/verbs/4", "動詞活用"],
   ]) {

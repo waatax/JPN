@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { play, shuffle, stop, Mic } from "./practice";
 import { day, norm, type State } from "./engine";
 import { stages, type Prompt } from "./path-data";
-import { best, keepBest } from "./Path";
+import { best, keepBest, type Props } from "./path-state";
 import { texts, plain, ruby, type Text } from "./reader-data";
+import { anthology, type AnthologyText } from "./reading-anthology";
 import {
   kana,
   kanaSets,
@@ -30,7 +31,8 @@ import {
   type ChoiceItem,
 } from "./train-data";
 
-type Props = { s: State; save: (p: Partial<State>) => Promise<void> };
+const GrammarLab = lazy(() => import("./GrammarLab"));
+const ProsodyLab = lazy(() => import("./ProsodyLab"));
 
 function speakJa(text: string, rate = 1) {
   stop();
@@ -1116,18 +1118,301 @@ function Reader({ s, save, t }: Props & { t: Text }) {
   );
 }
 
+function AnthologyReader({ s, save, t }: Props & { t: AnthologyText }) {
+  const [yomi, showYomi] = useState(t.stage < 4),
+    [blind, setBlind] = useState(false),
+    [speed, setSpeed] = useState(1),
+    [open, reveal] = useState<string[]>([]),
+    [order] = useState(() =>
+      t.quiz.map((q) => shuffle(q.options.map((_, i) => i))),
+    ),
+    [picks, pick] = useState<Record<number, number>>({}),
+    [readStart, setReadStart] = useState(0),
+    [lastCpm, setLastCpm] = useState(0);
+
+  const allLines = t.paragraphs.flatMap((p) => p.lines);
+  const charCount = allLines.reduce(
+    (sum, [ja]) => sum + plain(ja).replace(/[\s、。！？「」『』]/g, "").length,
+    0,
+  );
+  const bestCpm = Number(s.notes["path/cpm/" + t.id] || 0);
+  const next = anthology[anthology.indexOf(t) + 1];
+
+  return (
+    <>
+      <a href="#train/read">← 分級讀物（28 篇）</a>
+      <small className="eyebrow reader-kind">
+        多體裁深度精讀庫 · 第 {t.stage} 階　{t.genre}　·　全文 {charCount} 字　·　
+        {t.targetCpm}
+      </small>
+      <h1 lang="ja">{t.title}</h1>
+      <p>
+        本篇附篇章骨架角色標記（看清日本文章怎麼轉折與收束），支援朗讀、盲聽與
+        CPM 讀速實測。
+      </p>
+
+      <section className="reader-bar">
+        <div className="row">
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              speakJa(allLines.map(([ja]) => plain(ja)).join("。"), speed)
+            }
+          >
+            ▶ 整篇朗讀
+          </button>
+          <button type="button" onClick={() => stop()}>
+            ■ 停止朗讀
+          </button>
+          <label>
+            語速{" "}
+            <select
+              aria-label="精讀語速"
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+            >
+              <option value={0.78}>0.78x 慢速</option>
+              <option value={1}>1.0x 常速</option>
+              <option value={1.15}>1.15x 提速</option>
+            </select>
+          </label>
+          {!readStart ? (
+            <button type="button" onClick={() => setReadStart(Date.now())}>
+              計時直讀（測 CPM）
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const sec = Math.max(3, (Date.now() - readStart) / 1000);
+                const cpm = Math.round((charCount * 60) / sec);
+                setLastCpm(cpm);
+                setReadStart(0);
+                save({
+                  notes: {
+                    ...s.notes,
+                    ["path/cpm/" + t.id]: String(Math.max(cpm, bestCpm)),
+                    ["path/act/fluency/" + day()]: String(
+                      Number(s.notes["path/act/fluency/" + day()] || 0) + 1,
+                    ),
+                  },
+                });
+              }}
+            >
+              讀完了，計算讀速 →
+            </button>
+          )}
+        </div>
+        <div className="row">
+          <label>
+            <input
+              type="checkbox"
+              checked={yomi}
+              onChange={() => showYomi(!yomi)}
+            />
+            顯示漢字讀音
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={blind}
+              onChange={() => setBlind(!blind)}
+            />
+            盲聽模式（遮蔽日文文字）
+          </label>
+        </div>
+        {(lastCpm > 0 || bestCpm > 0) && (
+          <p role="status">
+            {lastCpm > 0 && (
+              <>
+                本次讀速：<strong>{lastCpm} 字/分（CPM）</strong>　·　
+              </>
+            )}
+            本篇最高紀錄：<strong>{Math.max(lastCpm, bestCpm)} CPM</strong>
+          </p>
+        )}
+      </section>
+
+      {t.paragraphs.map((para, pi) => (
+        <section key={para.role + pi} className="story para-block">
+          <span className="pill para-role">{para.role}</span>
+          {para.lines.map(([ja, zh], li) => {
+            const kId = `${pi}-${li}`;
+            return (
+              <div key={kId}>
+                <button
+                  className="text"
+                  aria-label={`朗讀第 ${pi + 1} 段第 ${li + 1} 句`}
+                  onClick={() => speakJa(plain(ja), speed)}
+                >
+                  ▶
+                </button>
+                <div>
+                  {blind ? (
+                    <p className="blind-mask">
+                      （盲聽中——聽完可取消勾選「盲聽模式」核對）
+                    </p>
+                  ) : (
+                    <p lang="ja">
+                      {ruby(ja).map(([a, b], k) =>
+                        b && yomi ? (
+                          <ruby key={k}>
+                            {a}
+                            <rt>{b}</rt>
+                          </ruby>
+                        ) : (
+                          a
+                        ),
+                      )}
+                    </p>
+                  )}
+                  {open.includes(kId) ? (
+                    <p>{zh}</p>
+                  ) : (
+                    <button
+                      className="text"
+                      aria-label={`看中文 第 ${pi + 1} 段第 ${li + 1} 句`}
+                      onClick={() => reveal([...open, kId])}
+                    >
+                      看中文
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      ))}
+
+      <section>
+        <details open>
+          <summary>本篇精讀重點卡（句型・搭配・篇章技巧）</summary>
+          <dl className="sheet-grid">
+            {t.takeaways.map(([k, v]) => (
+              <div key={k}>
+                <dt lang="ja">
+                  {ruby(k).map(([a, b], idx) =>
+                    b ? (
+                      <ruby key={idx}>
+                        {a}
+                        <rt>{b}</rt>
+                      </ruby>
+                    ) : (
+                      a
+                    ),
+                  )}
+                </dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      </section>
+
+      {t.quiz.map((q, n) => (
+        <section key={n}>
+          <h2 lang={t.stage > 2 ? "ja" : undefined}>{q.q}</h2>
+          <div className="stack">
+            {order[n].map((k) => (
+              <button
+                key={k}
+                disabled={n in picks}
+                className={
+                  !(n in picks)
+                    ? ""
+                    : k === q.answer
+                      ? "yes"
+                      : k === picks[n]
+                        ? "no"
+                        : ""
+                }
+                onClick={() => {
+                  const all = { ...picks, [n]: k };
+                  pick(all);
+                  if (Object.keys(all).length < t.quiz.length) return;
+                  const full = t.quiz.every((x, i) => x.answer === all[i]);
+                  if (!full) return;
+                  save({
+                    notes: {
+                      ...s.notes,
+                      ["path/best/text-" + t.id]: "100",
+                      ["path/act/input/" + day()]: String(
+                        Number(s.notes["path/act/input/" + day()] || 0) + 1,
+                      ),
+                    },
+                  });
+                }}
+              >
+                {q.options[k]}
+              </button>
+            ))}
+          </div>
+          <div role="status">{n in picks && <p>{q.why}</p>}</div>
+        </section>
+      ))}
+
+      <section>
+        <h2>讀完輸出任務</h2>
+        <p>{t.after}</p>
+        <div className="row">
+          <a className="btn" href={"#train/write/" + t.stage}>
+            前往寫作
+          </a>
+          <a className="btn" href={"#train/speak/" + t.stage}>
+            前往口說
+          </a>
+          {next && (
+            <a className="btn" href={"#train/read/" + next.id}>
+              下一篇擴充讀物 →
+            </a>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
 function ReadLab({ s, save, id }: Props & { id?: string }) {
   const t = texts.find((x) => x.id === id);
   if (t) return <Reader key={t.id} s={s} save={save} t={t} />;
+  const ext = anthology.find((x) => x.id === id);
+  if (ext) return <AnthologyReader key={ext.id} s={s} save={save} t={ext} />;
   return (
     <>
       <h1>分級讀物</h1>
       <p>
-        14 篇原創短文，從自我介紹到隨筆。支援整篇連播跟讀、盲聽模式、CPM
-        讀速計時與精讀重點卡。
+        共 28 篇原創分級文本（14 篇含離線 MP3 過關精讀 ＋ 14
+        篇多體裁深度精讀庫），全數支援盲聽模式、CPM 讀速計時與精讀重點卡。
       </p>
+      <h2>過關精讀系列（14 篇 · 離線 MP3 整篇連播）</h2>
       <ul className="shelf">
         {texts.map((x) => {
+          const cpm = Number(s.notes["path/cpm/" + x.id] || 0);
+          return (
+            <li key={x.id}>
+              <a href={"#train/read/" + x.id}>
+                <small>
+                  第 {x.stage} 階　{x.genre}
+                </small>
+                <strong lang="ja">{x.title}</strong>
+                <span>
+                  {x.zh}
+                  {best(s, "text-" + x.id) ? "　✓" : ""}
+                  {cpm > 0 ? `　·　${cpm} CPM` : ""}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      <h2>多體裁深度精讀庫（14 篇擴充 · 篇章骨架解剖）</h2>
+      <p>
+        涵蓋社區公告、LINE 約飯、獨旅日記、網購換貨、播客相槌、商務危機致歉、報紙社論、微小說、DX 稟議、心理語言學摘要、金繼隨筆與四文體對照：
+      </p>
+      <ul className="shelf">
+        {anthology.map((x) => {
           const cpm = Number(s.notes["path/cpm/" + x.id] || 0);
           return (
             <li key={x.id}>
@@ -1434,6 +1719,18 @@ export default function Train({
       switch (kind) {
         case "ears":
           return <EarLab s={s} save={save} />;
+        case "grammar":
+          return (
+            <Suspense fallback={<p>載入文法藍圖…</p>}>
+              <GrammarLab key={at} s={s} save={save} at={at} />
+            </Suspense>
+          );
+        case "prosody":
+          return (
+            <Suspense fallback={<p>載入重音韻律專修室…</p>}>
+              <ProsodyLab key={at} s={s} save={save} at={at} />
+            </Suspense>
+          );
         case "particles":
           return (
             <ParticleLab key={at} s={s} save={save} n={clamp(at, 1, 4)} />
@@ -1501,6 +1798,8 @@ export default function Train({
   return (
     <>
       {kind !== "read" &&
+        kind !== "grammar" &&
+        kind !== "prosody" &&
         kind !== "particles" &&
         kind !== "kanji" &&
         kind !== "collocations" && <a href="#path">← 學習路徑</a>}

@@ -627,7 +627,7 @@ function KeigoLab({
         <small className="eyebrow">
           Cook 語體指標理論 × 現代職場 Slack／LINE
         </small>
-        <h2>六大真實場景・五軌動態敬語調音台</h2>
+        <h2>八大真實場景・五軌動態敬語調音台</h2>
         <p>
           同一件交際意圖，切換五種心理距離（含現代東京職場 Slack
           聊天語域），親眼看見ウチ／ソト與緩衝詞怎麼轉動。
@@ -1114,7 +1114,7 @@ export function Immersion({
       <div className="heading">
         <div>
           <small className="eyebrow">
-            REAL-WORLD JAPANESE IMMERSION · PLAN v0.6.0
+            REAL-WORLD JAPANESE IMMERSION · PLAN v1.0.0
           </small>
           <h1>真實日語沉浸室</h1>
         </div>

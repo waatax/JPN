@@ -286,7 +286,7 @@ try {
   await click("日劇與縮約");
   await click("Pass 2：縮約 X 光拆解");
   await click("動態敬語");
-  await page.getByRole("heading", { name: /六大真實場景/ }).waitFor();
+  await page.getByRole("heading", { name: /八大真實場景/ }).waitFor();
   await click("讀空氣模擬");
   await page.getByRole("heading", { name: /人際互動與讀空氣/ }).waitFor();
   await page.locator(".im-choice").first().click();

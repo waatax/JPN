@@ -1,165 +1,37 @@
 import { useState } from "react";
 import { shuffle } from "./practice";
-import { day, offset, type State } from "./engine";
+import { day, offset } from "./engine";
 import {
   stages,
   skills,
   gates,
   placement,
-  dailyPlan,
   tally,
-  total,
   forecast,
-  type Item,
-  type Skill,
 } from "./path-data";
 import {
-  fiveWalls,
-  stageMastery,
+  best,
+  stageOf,
+  passed,
+  hoursOf,
+  setStage,
+  Today,
   parseProfile,
   serializeProfile,
   asymmetryAdvice,
-  type MaterialItem,
+  type Props,
   type SkillProfile,
+} from "./path-state";
+import {
+  fiveWalls,
+  stageMastery,
+  type MaterialItem,
 } from "./mastery-curriculum";
 
-type Props = { s: State; save: (p: Partial<State>) => Promise<void> };
-export const best = (s: State, key: string) =>
-  Number(s.notes["path/best/" + key] || 0);
-export const keepBest = (s: State, key: string, rate: number) => ({
-  ...s.notes,
-  ["path/best/" + key]: String(Math.max(rate, best(s, key))),
-});
-const stageOf = (s: State) => {
-  const v = s.notes["path/stage"];
-  return v === undefined || !stages[+v] ? -1 : +v;
-};
-const passed = (s: State, n: number) =>
-  gates(n).map((g, i) =>
-    g.key ? best(s, g.key) >= g.need! : !!s.notes[`path/gate/${n}-${i}`],
-  );
-const logged = (s: State) => total(tally(s.notes)) / 60;
-export const hoursOf = (s: State) =>
-  Number(s.notes["path/base"] || 0) + logged(s);
 const drill = (key: string, n: number) => {
   const kind = key.split("-")[0];
   return "train/" + kind + (n ? "/" + n : "") + (kind === "read" ? "a" : "");
 };
-const dayNumber = () => Math.floor(Date.parse(day()) / 86400000);
-
-function setStage(
-  s: State,
-  save: Props["save"],
-  n: number,
-  reset: boolean,
-  extra: Record<string, string> = {},
-) {
-  const notes: State["notes"] = {
-    ...s.notes,
-    ...extra,
-    "path/stage": String(n),
-  };
-  // 重新定級時，把累計時數對齊該階起點；過關升級則保留實際累計
-  if (reset)
-    notes["path/base"] = String(Math.max(0, stages[n].hours[0] - logged(s)));
-  return save({ notes });
-}
-
-export function Today({ s, save }: Props) {
-  const n = stageOf(s),
-    minutes = Number(s.notes["path/minutes"] || 30),
-    profile = parseProfile(s.notes["path/profile"]);
-  if (n < 0)
-    return (
-      <section className="path-start">
-        <h2>從零到精通，先找到你的起點</h2>
-        <p>
-          八個階段、十大基本功訓練器、每日聽說讀寫計畫。完全沒學過，直接從第 0
-          階開始。
-        </p>
-        <div className="row">
-          <button
-            className="primary"
-            onClick={() => setStage(s, save, 0, true)}
-          >
-            我是零基礎，從頭開始
-          </button>
-          <a className="btn" href="#path/test">
-            學過一些，測起點
-          </a>
-        </div>
-      </section>
-    );
-  const key = "path/day/" + day(),
-    done = (s.notes[key] || "").split(",").filter(Boolean);
-  const has = (x: Item) => done.some((d) => d.startsWith(x.skill + ":"));
-  const plan = dailyPlan(n, minutes, dayNumber(), profile);
-  const adv = profile ? asymmetryAdvice(profile) : null;
-  return (
-    <section className="path-start">
-      <div className="heading">
-        <h2>今天的計畫</h2>
-        <a href={"#path/" + n}>
-          第 {n} 階　{stages[n].name} →
-        </a>
-      </div>
-      {adv && adv.gap >= 2 && (
-        <p className="asymmetry-note">
-          <strong>偏科補齊啟動中：</strong>
-          優先以第 {adv.weakLv} 階任務補強「{adv.weakSkill}」（
-          <a href="#path/test">重測校準</a>）
-        </p>
-      )}
-      <ul className="plan">
-        {plan.map((x) => (
-          <li key={x.skill} className={has(x) ? "on" : ""}>
-            <b>{x.skill}</b>
-            <a href={"#" + x.href}>
-              {x.label}
-              {x.stageTag !== undefined && `（補第 ${x.stageTag} 階）`}
-            </a>
-            <span>{x.minutes} 分</span>
-            <button
-              aria-pressed={has(x)}
-              aria-label={(has(x) ? "✓ 完成" : "標記完成") + " " + x.skill}
-              onClick={() =>
-                save({
-                  notes: {
-                    ...s.notes,
-                    [key]: (has(x)
-                      ? done.filter((d) => !d.startsWith(x.skill + ":"))
-                      : [...done, x.skill + ":" + x.minutes]
-                    ).join(","),
-                  },
-                })
-              }
-            >
-              {has(x) ? "✓ 完成" : "標記完成"}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <label>
-        每天可用時間{" "}
-        <select
-          value={minutes}
-          onChange={(e) =>
-            save({ notes: { ...s.notes, "path/minutes": e.target.value } })
-          }
-        >
-          {[15, 30, 60, 90, 120, 180].map((m) => (
-            <option key={m} value={m}>
-              {m} 分鐘
-            </option>
-          ))}
-        </select>
-      </label>
-      {minutes < 45 && (
-        <small>時間不多時，隔天輪流練「聽說」和「讀寫」。</small>
-      )}
-    </section>
-  );
-}
 
 function Placement({ s, save }: Props) {
   const [n, go] = useState(0),
@@ -415,6 +287,30 @@ function StagePage({ s, save, n }: Props & { n: number }) {
       </section>
 
       <section>
+        <h2>本階繁中母語者病句手術台（中式直譯 ➔ 自然日語）</h2>
+        <p>
+          這三個高頻誤區最容易在第 {n} 階定型成習慣，先看對照一次根治：
+        </p>
+        <div className="clinic-list">
+          {deep.clinic.map((c, idx) => (
+            <article key={idx} className="wall-card">
+              <p className="clinic-bad" lang="ja">
+                <b>❌ 常見誤用：</b>
+                {c.bad}
+              </p>
+              <p className="clinic-good" lang="ja">
+                <b>⭕ 自然母語：</b>
+                {c.good}
+              </p>
+              <p>
+                <small>{c.why}</small>
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section>
         <h2>本階重點</h2>
         <ul>
           {x.focus.map((f) => (
@@ -568,8 +464,8 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
     <>
       <h1>從零到精通</h1>
       <p className="lead">
-        八階段四技教學主幹 × 五道去中文化天花板 × 十大基本功訓練器 ×
-        全階段免費與經典學習資料方案。
+        八階段四技教學主幹 × 五道去中文化天花板 × 十二大基本功與專修訓練器 ×
+        70 單元文法藍圖 × 28 篇分級讀物 × 全階段學習資料方案。
       </p>
       <Today s={s} save={save} />
 
@@ -657,22 +553,25 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
       </section>
 
       <section>
-        <h2>十大基本功練習</h2>
+        <h2>十二大基本功與專修訓練器</h2>
         <p>
-          從假名音拍、助詞自他動詞、漢字音讀防雷，一路涵蓋到分級讀物連播 CPM、自然搭配詞校訂、三稿寫作與壓縮口說：
+          完整覆蓋從假名音拍、東京重音韻律、70 單元文法藍圖、助詞自他動詞、漢字音讀防雷，到 28
+          篇分級讀物 CPM、自然搭配與慣用句、三稿寫作與 48 題實戰口說寫作：
         </p>
         <div className="row">
           {[
             ["kana", "1. 假名快認"],
             ["ears", "2. 聽音辨義"],
-            ["particles/" + Math.min(4, Math.max(1, now)), "3. 助詞與自他動詞"],
-            ["kanji", "4. 漢字音讀與防雷"],
-            ["verbs/" + Math.min(4, Math.max(1, now)), "5. 動詞活用"],
-            ["dictation/" + Math.max(1, now), "6. 智慧聽寫"],
-            ["read", "7. 分級讀物・CPM"],
-            ["collocations", "8. 自然搭配與校訂"],
-            ["write/" + Math.max(0, now), "9. 寫作與診斷"],
-            ["speak/" + Math.max(0, now), "10. 壓縮口說"],
+            ["prosody", "3. 重音與韻律專修"],
+            ["grammar/" + Math.max(1, now), "4. 70 單元文法藍圖"],
+            ["particles/" + Math.min(4, Math.max(1, now)), "5. 助詞與自他動詞"],
+            ["kanji", "6. 漢字音讀與防雷"],
+            ["verbs/" + Math.min(4, Math.max(1, now)), "7. 動詞活用（55 動詞）"],
+            ["dictation/" + Math.max(1, now), "8. 智慧聽寫"],
+            ["read", "9. 分級讀物 28 篇・CPM"],
+            ["collocations", "10. 搭配・慣用句・校訂"],
+            ["write/" + Math.max(0, now), "11. 寫作診斷（24 題）"],
+            ["speak/" + Math.max(0, now), "12. 壓縮口說（24 題）"],
           ].map(([h, l]) => (
             <a key={h} className="btn" href={"#train/" + h}>
               {l}
@@ -715,7 +614,7 @@ export default function Path({ s, save, at }: Props & { at?: string }) {
         <MaterialList items={stageMats} />
         <p>
           <a href={"#path/" + matStage}>
-            查看第 {matStage} 階完整四技教學法與過關標準 →
+            查看第 {matStage} 階完整四技教學法、病句手術台與過關標準 →
           </a>
         </p>
       </section>

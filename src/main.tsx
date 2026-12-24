@@ -19,7 +19,7 @@ import {
   type Score,
 } from "./practice";
 import { Workshop } from "./workshop";
-import { Today } from "./Path";
+import { Today } from "./path-state";
 import "./style.css";
 import "./path.css";
 const Exam = lazy(() => import("./Exam"));
@@ -334,7 +334,7 @@ function App({ initialState }: { initialState: State }) {
             <a className="course-entry" href="#path">
               <b>從零到精通（小白 ➔ 母語聽說讀寫全方案）</b>
               <span>
-                八階段深度教學法 · 五道去中文化天花板 · 十大訓練器 · 全階段學習資料 →
+                八階段教學方案 · 12 大訓練器 · 70 文法藍圖 · 重音專修 · 28 篇分級讀物 →
               </span>
             </a>
             <a className="course-entry immersion-entry" href="#immersion">

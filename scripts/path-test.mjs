@@ -36,6 +36,22 @@ import {
   asymmetryAdvice,
 } from "../src/mastery-curriculum.ts";
 import {
+  grammarStages,
+  grammarUnits,
+  grammarContrasts,
+} from "../src/grammar-atlas.ts";
+import {
+  pitchWords,
+  inflectionAccentRules,
+  compoundAccentRules,
+  compoundAccentQuiz,
+  devoicingItems,
+  rendakuRules,
+  rendakuQuiz,
+  downstepSentences,
+} from "../src/prosody-data.ts";
+import { anthology } from "../src/reading-anthology.ts";
+import {
   particleTiers,
   onyomiRules,
   onyomiQuiz,
@@ -227,11 +243,16 @@ test("eight stages cover four skills with working routes", () => {
         "science",
       ].includes(a);
     if (page !== "train") return false;
-    if (a === "read") return !b || texts.some((t) => t.id === b);
+    if (a === "read")
+      return !b || texts.some((t) => t.id === b) || anthology.some((t) => t.id === b);
     if (["write", "speak"].includes(a)) return !!stages[b];
     if (a === "dictation") return b >= 1 && b <= 7;
     if (a === "verbs") return b >= 1 && b <= 4;
     if (a === "particles") return b >= 1 && b <= 4;
+    if (a === "grammar")
+      return !b || /^[1-7]$/.test(b) || ["contrast", "quiz"].includes(b);
+    if (a === "prosody")
+      return !b || ["pitch", "compound", "rendaku", "downstep"].includes(b);
     if (a === "kanji")
       return !b || ["onyomi", "listen", "shinjitai", "homograph"].includes(b);
     if (a === "collocations")
@@ -304,6 +325,8 @@ test("smart mixed kanji/kana dictation and enhanced writing diagnostics", () => 
   assert(titles("とても多い人が来ることができる。見ることができる。").includes("翻譯腔"));
   assert(titles("日本の会社の社員の意見の資料です。").includes("「の」連鎖"));
   assert(titles("手紙を買いました。").includes("同形異義確認"));
+  assert(titles("10個と２０個あります。").includes("數字表記"));
+  assert(titles("これは大事である。でも食べちゃう。").includes("語域混用"));
 
   const kr = kanjiRatio("日本語の勉強を毎日続けていますが、聞く力と話す力の差が大きいと感じています。");
   assert(kr.total >= 30 && kr.pct > 20 && kr.pct < 60);
@@ -324,6 +347,8 @@ test("zero-to-native mastery curriculum, asymmetry prescription and three new tr
       );
     }
     assert(m.syllabus.length >= 2, String(idx));
+    assert.equal(m.clinic.length, 3, String(idx));
+    for (const c of m.clinic) assert(c.bad && c.good && c.why, String(idx));
     assert(m.materials.length >= 5, String(idx));
     for (const mat of m.materials) {
       assert(mat.name && mat.note);
@@ -351,7 +376,7 @@ test("zero-to-native mastery curriculum, asymmetry prescription and three new tr
     assert(plan.every((x) => x.minutes > 0));
   }
 
-  // 助詞・漢字・搭配詞三大新訓練器完整度與離線音檔驗證
+  // 助詞・漢字・搭配詞與慣用句完整度與離線音檔驗證
   assert.equal(particleTiers.length, 4);
   const allChoice = [
     ...particleTiers.flatMap((t) => t.items),
@@ -362,14 +387,14 @@ test("zero-to-native mastery curriculum, asymmetry prescription and three new tr
     ...collocationDecks.flatMap((d) => d.items),
   ];
   assert.equal(new Set(allChoice.map((x) => x.id)).size, allChoice.length);
-  assert.equal(particleTiers.reduce((n, t) => n + t.items.length, 0), 48);
+  assert.equal(particleTiers.reduce((n, t) => n + t.items.length, 0), 60);
   assert.equal(onyomiRules.length, 8);
   assert.equal(onyomiQuiz.length, 16);
   assert.equal(kanjiListenQuiz.length, 16);
   assert.equal(shinjitaiQuiz.length, 16);
   assert.equal(homographQuiz.length, 20);
-  assert.equal(collocationDecks.length, 3);
-  assert.equal(collocationDecks.reduce((n, d) => n + d.items.length, 0), 37);
+  assert.equal(collocationDecks.length, 4);
+  assert.equal(collocationDecks.reduce((n, d) => n + d.items.length, 0), 52);
 
   for (const q of allChoice) {
     assert(q.prompt && q.zh && q.trap && q.why, q.id);
@@ -384,4 +409,79 @@ test("zero-to-native mastery curriculum, asymmetry prescription and three new tr
     assert(readerNotes[t.id] && readerNotes[t.id].takeaways.length >= 3, t.id);
   }
   assert.equal(speakingFillers.length, 3);
+  assert.equal(stages.reduce((n, s) => n + s.write.length, 0), 24);
+  assert.equal(stages.reduce((n, s) => n + s.speak.length, 0), 24);
+});
+
+test("70-unit grammar atlas, prosody masterclass, and 14-text reading anthology are complete and valid", () => {
+  assert.equal(grammarStages.length, 7);
+  assert.equal(grammarUnits.length, 70);
+  assert.equal(new Set(grammarUnits.map((u) => u.id)).size, 70);
+  for (let st = 1; st <= 7; st++)
+    assert.equal(
+      grammarUnits.filter((u) => u.stage === st).length,
+      10,
+      "stage " + st,
+    );
+  for (const u of grammarUnits) {
+    assert(u.pattern && u.formula && u.coreImage && u.l1Trap, u.id);
+    assert(u.polite[0] && u.polite[1] && u.casual[0] && u.casual[1], u.id);
+    assert.equal(new Set(u.check.options).size, 3, u.id);
+    assert(u.check.options[u.check.answer] && u.check.why, u.id);
+  }
+  assert.equal(grammarContrasts.length, 14);
+  for (const ct of grammarContrasts) {
+    assert(ct.title && ct.summary && ct.rows.length >= 2, ct.id);
+  }
+
+  assert.equal(pitchWords.length, 24);
+  for (const w of pitchWords) {
+    assert.equal(w.moras.length, w.heights.length, w.id);
+    assert(w.ja && w.kana && w.zh && w.tip, w.id);
+    if (w.audio) audio(w.audio);
+  }
+  assert.equal(inflectionAccentRules.length, 2);
+  assert.equal(compoundAccentRules.length, 3);
+  assert.equal(compoundAccentQuiz.length, 12);
+  assert.equal(devoicingItems.length, 12);
+  for (const d of devoicingItems)
+    assert(d.devoiced.every((i) => i >= 0 && i < d.moras.length), d.id);
+  assert.equal(rendakuRules.length, 3);
+  assert.equal(rendakuQuiz.length, 12);
+  for (const q of [...compoundAccentQuiz, ...rendakuQuiz]) {
+    assert.equal(new Set(q.options).size, 3, q.id);
+    assert(q.options[q.answer] && q.why && q.say, q.id);
+  }
+  assert.equal(downstepSentences.length, 6);
+
+  assert.equal(anthology.length, 14);
+  assert.equal(new Set(anthology.map((t) => t.id)).size, 14);
+  for (let st = 1; st <= 7; st++)
+    assert.equal(
+      anthology.filter((t) => t.stage === st).length,
+      2,
+      "anthology stage " + st,
+    );
+  for (const t of anthology) {
+    assert(t.title && t.zh && t.after && t.takeaways.length >= 3, t.id);
+    for (const p of t.paragraphs) {
+      assert(p.role && p.lines.length >= 1, t.id);
+      for (const [ja, zh] of p.lines) {
+        assert(zh, t.id);
+        assert(!/[一-鿿々{}]/.test(reading(ja)), `${t.id}: ${ja}`);
+        assert.equal(
+          ruby(ja)
+            .map(([a]) => a)
+            .join(""),
+          plain(ja),
+          t.id,
+        );
+      }
+    }
+    assert.equal(t.quiz.length, 3, t.id);
+    for (const q of t.quiz) {
+      assert.equal(new Set(q.options).size, 3, t.id);
+      assert(q.options[q.answer] && q.why, t.id);
+    }
+  }
 });
